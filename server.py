@@ -8,7 +8,10 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, MessageHandler, filters
-from bot_handlers import get_user, update_balance, start, handle_contact, button_handler, message_handler
+from bot_handlers import (
+    get_user, add_main_balance, add_win_balance, deduct_play_balance,
+    start, handle_contact, button_handler, message_handler
+)
 
 BOT_TOKEN = "9252859600:AAFhZ7mI2fcHihAxN__vIuiptxArVEEVgQ8"
 ALLOWED_BETS = [10, 20, 30, 50, 100]
@@ -22,10 +25,15 @@ def init_db():
             first_name TEXT,
             phone TEXT,
             balance REAL DEFAULT 0.0,
+            win_balance REAL DEFAULT 0.0,
             invited_by INTEGER,
             referrals INTEGER DEFAULT 0
         )
     ''')
+    try:
+        conn.execute("ALTER TABLE users ADD COLUMN win_balance REAL DEFAULT 0.0")
+    except Exception:
+        pass
     conn.commit()
     conn.close()
 
@@ -37,13 +45,23 @@ def generate_card(card_id: int):
     grid[2][2] = 0
     return grid
 
-def check_bingo_win(card_id: int, called_set: set):
+def get_card_lines(card_id: int):
     grid = generate_card(card_id)
-    called_set.add(0)
+    lines = []
     for i in range(5):
-        if all(grid[i][c] in called_set for c in range(5)) or all(grid[r][i] in called_set for r in range(5)):
-            return True
-    return all(grid[i][i] in called_set for i in range(5)) or all(grid[i][4 - i] in called_set for i in range(5))
+        lines.append([grid[i][c] for c in range(5)])
+        lines.append([grid[r][i] for r in range(5)])
+    lines.append([grid[i][i] for i in range(5)])
+    lines.append([grid[i][4 - i] for i in range(5)])
+    return lines
+
+def check_bingo_win(card_id: int, called_set: set):
+    called_set.add(0)
+    return any(all(n in called_set for n in line) for line in get_card_lines(card_id))
+
+def is_one_away(card_id: int, called_set: set):
+    called_set.add(0)
+    return any(sum(1 for n in line if n in called_set) == 4 for line in get_card_lines(card_id))
 
 class BingoRoom:
     def __init__(self, bet_amount: int):
@@ -81,7 +99,6 @@ class BingoRoom:
             "called_numbers": self.called_numbers,
             "winners": self.winners
         }
-
     async def game_loop(self):
         while True:
             self.phase = "SELECTING"
@@ -108,14 +125,29 @@ class BingoRoom:
                 self.called_numbers.append(self.pool.pop())
                 await self.broadcast(self.get_state())
 
-            # አሸናፊ ከተገኘ ተጨማሪ አሸናፊዎች ካሉ 2 ሰከንድ ጠብቆ ሽልማቱን በእኩል አካፍሎ ይከፍላል
             if self.winners:
                 await asyncio.sleep(2)
                 total_prize = len(self.taken_cards) * self.bet_amount * 0.80
                 share = round(total_prize / len(self.winners), 2)
+                win_card_ids = set()
                 for w in self.winners:
                     w["prize"] = share
-                    update_balance(w["user_id"], share)
+                    add_win_balance(w["user_id"], share)
+                    win_card_ids.add(w["card_id"])
+
+                called_set = set(self.called_numbers)
+                refund_amt = round(self.bet_amount * 0.30, 2)
+                for cid, holder in self.taken_cards.items():
+                    if cid not in win_card_ids and is_one_away(cid, called_set):
+                        add_main_balance(holder["user_id"], refund_amt)
+                        try:
+                            await tg_app.bot.send_message(
+                                chat_id=holder["user_id"],
+                                text=f"🎁 ካርቴላ #{cid} ለ 1 ቁጥር ብቻ ስለቀረዎት 30% ({refund_amt:.2f} ETB) ወደ Main Balance ተመላሽ ሆኖልዎታል!"
+                            )
+                        except Exception:
+                            pass
+
                 await self.broadcast(self.get_state())
 
             await asyncio.sleep(6)
@@ -166,7 +198,8 @@ async def websocket_endpoint(websocket: WebSocket, bet_amount: int):
 
             if action == "GET_USER":
                 user = get_user(user_id)
-                await websocket.send_text(json.dumps({"type": "USER_INFO", "balance": round(user[3], 2) if user else 0.0}))
+                total_bal = round((user[3] + user[4]), 2) if user else 0.0
+                await websocket.send_text(json.dumps({"type": "USER_INFO", "balance": total_bal}))
 
             elif action == "SELECT_CARD" and room.phase == "SELECTING":
                 card_id = int(data.get("card_id", 0))
@@ -175,12 +208,12 @@ async def websocket_endpoint(websocket: WebSocket, bet_amount: int):
                         await websocket.send_text(json.dumps({"type": "ERROR", "code": "MAX_4"}))
                         continue
                     user = get_user(user_id)
-                    if not user or user[3] < room.bet_amount:
+                    if not user or (user[3] + user[4]) < room.bet_amount:
                         await websocket.send_text(json.dumps({"type": "ERROR", "code": "NO_BAL"}))
                         continue
-                    update_balance(user_id, -room.bet_amount)
+                    new_total = deduct_play_balance(user_id, room.bet_amount)
                     room.taken_cards[card_id] = {"user_id": user_id, "name": user[1]}
-                    await websocket.send_text(json.dumps({"type": "CARD_CONFIRMED", "card_id": card_id, "grid": generate_card(card_id), "new_balance": round(user[3] - room.bet_amount, 2)}))
+                    await websocket.send_text(json.dumps({"type": "CARD_CONFIRMED", "card_id": card_id, "grid": generate_card(card_id), "new_balance": new_total}))
                     await room.broadcast(room.get_state())
 
             elif action == "CLAIM_BINGO" and room.phase == "PLAYING":
