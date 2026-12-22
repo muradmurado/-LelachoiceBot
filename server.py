@@ -37,10 +37,9 @@ class BingoRoom:
             try: await ws.send_text(msg)
             except Exception: dead.add(ws)
         self.clients -= dead
-
-    def state(self):
+  def state(self):
         return {"type": "STATE", "bet_amount": self.bet, "phase": self.phase, "timer": self.timer, "taken_cards": list(self.taken.keys()), "players_count": len(set(v["user_id"] for v in self.taken.values())), "cards_count": len(self.taken), "prize_pool": round(len(self.taken)*self.bet*0.8, 2), "called_numbers": self.called, "winners": self.winners}
-            async def game_loop(self):
+  async def game_loop(self):
         while True:
             self.phase, self.taken, self.called, self.winners = "SELECTING", {}, [], []
             for t in range(30, 0, -1):
