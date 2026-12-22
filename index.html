@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="am">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>LELA BINGO</title>
+  <script src="https://telegram.org"></script>
+  <style>
+    :root { --bg: #0b132b; --card: #1c2541; --tile: #3a506b; --marked: #10b981; --gold: #fbbf24; --red: #ef4444; }
+    * { box-sizing: border-box; font-family: system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+    body { margin: 0; background: var(--bg); color: #fff; display: flex; flex-direction: column; align-items: center; padding: 10px; }
+    .lang-bar, .stake-bar { width: 100%; max-width: 440px; display: flex; gap: 5px; justify-content: center; margin-bottom: 8px; }
+    .lang-btn, .stake-btn { background: var(--card); color: #cbd5e1; border: 1px solid #3a506b; padding: 6px 10px; border-radius: 8px; font-size: 0.8rem; font-weight: 800; cursor: pointer; }
+    .stake-btn { flex: 1; padding: 7px 2px; color: #fff; }
+    .lang-btn.active { background: var(--gold); color: #000; border-color: var(--gold); }
+    .stake-btn.active { background: var(--marked); color: #000; border-color: var(--marked); }
+    .header { width: 100%; max-width: 440px; display: flex; justify-content: space-between; background: var(--card); padding: 10px; border-radius: 10px; margin-bottom: 8px; border: 1px solid var(--gold); font-size: 0.85rem; }
+    .status-banner { width: 100%; max-width: 440px; background: #1e293b; padding: 10px; border-radius: 12px; text-align: center; margin-bottom: 10px; }
+    .timer { font-size: 1.7rem; font-weight: 900; color: var(--gold); margin: 2px 0; }
+    .cards-grid { width: 100%; max-width: 440px; display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; max-height: 360px; overflow-y: auto; background: var(--card); padding: 10px; border-radius: 12px; }
+    .c-btn { background: var(--tile); color: #fff; border: none; padding: 10px 0; border-radius: 6px; font-weight: 700; cursor: pointer; }
+    .c-btn.taken { background: var(--red); opacity: 0.45; cursor: not-allowed; }
+    .c-btn.mine { background: var(--marked); color: #000; }
+    .boards-wrap { width: 100%; max-width: 440px; display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 10px; }
+    .single-card { background: var(--card); padding: 8px; border-radius: 12px; border: 1px solid rgba(251,191,36,0.4); text-align: center; }
+    .b-cols { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; font-weight: 900; color: var(--gold); font-size: 0.8rem; margin-top: 4px; }
+    .mini-board { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; margin-top: 4px; }
+    .cell { aspect-ratio: 1; background: var(--tile); border-radius: 5px; display: flex; align-items: center; justify-content: center; font-size: 0.85rem; font-weight: 800; cursor: pointer; }
+    .cell.marked { background: var(--marked); color: #000; }
+    .bingo-btn { margin-top: 8px; width: 100%; background: var(--gold); color: #000; border: none; padding: 8px; font-size: 0.95rem; font-weight: 900; border-radius: 8px; cursor: pointer; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="lang-bar">
+    <button class="lang-btn active" onclick="setLang('am', this)">አማርኛ</button>
+    <button class="lang-btn" onclick="setLang('ti', this)">ትግርኛ</button>
+    <button class="lang-btn" onclick="setLang('om', this)">Oromoo</button>
+    <button class="lang-btn" onclick="setLang('en', this)">English</button>
+  </div>
+  <div class="stake-bar">
+    <button class="stake-btn" onclick="switchBet(10)">10 ETB</button>
+    <button class="stake-btn" onclick="switchBet(20)">20 ETB</button>
+    <button class="stake-btn" onclick="switchBet(30)">30 ETB</button>
+    <button class="stake-btn" onclick="switchBet(50)">50 ETB</button>
+    <button class="stake-btn" onclick="switchBet(100)">100 ETB</button>
+  </div>
+  <div class="header">
+    <span>👤 <b id="uName">Player</b></span>
+    <span>🏆 <span data-t="prize">ሽልማት</span>: <b id="prizePool" style="color:var(--gold)">0 ETB</b></span>
+    <span>💰 <b id="uBal" style="color:#34d399">0 ETB</b></span>
+  </div>
+  <div class="status-banner">
+    <div id="phaseTitle">⏳ ካርቴላ ይምረጡ (10 ETB | ከፍተኛ 4)</div>
+    <div class="timer" id="timerDisplay">30s</div>
+    <div style="font-size:0.82rem; color:#94a3b8;">
+      <span data-t="players">ተጫዋቾች</span>: <b id="pCount">0</b>/700 | <span data-t="myCards">የያዙት</span>: <b id="myCount" style="color:var(--gold)">0</b>/4
+    </div>
+  </div>
+  <div id="selectSection" style="width:100%; max-width:440px;">
+    <div class="cards-grid" id="cardsGrid"></div>
+  </div>
+  <div id="playSection" class="boards-wrap hidden"></div>
+  <script>
+    const TRANSLATIONS = {
+      am: { prize: "ሽልማት", players: "ተጫዋቾች", myCards: "የያዙት", selectTitle: (b) => `⏳ ካርቴላ ይምረጡ (${b} ETB | ከፍተኛ 4)`, calledTitle: "🎱 የተጠራ ቁጥር", winnerTitle: "🏆 አሸናፊ ተገኝቷል!", cardLabel: "ካርቴላ #", errMax4: "⚠️ በአንድ ዙር ከ4 ካርቴላ በላይ መያዝ አይቻልም!", errBal: "⚠️ በቂ ቀሪ ሂሳብ የለዎትም! እባክዎ ገቢ ያድርጉ።", errBingo: "❌ ገና ቢንጎ አልሆነም!" },
+      ti: { prize: "ሽልማት", players: "ተጻወትቲ", myCards: "ዝሓዝካዮ", selectTitle: (b) => `⏳ ካርቴላ ምረጽ (${b} ETB | ክሳብ 4)`, calledTitle: "🎱 ዝተጸውዐ ቁጽሪ", winnerTitle: "🏆 ተዓዋቲ ተረኺቡ!", cardLabel: "ካርቴላ #", errMax4: "⚠️ ኣብ ሓደ ዙር ልዕሊ 4 ካርቴላ ምሓዝ ኣይከኣልን!", errBal: "⚠️ እኹል ቀሪ ሕሳብ የብልካን! ገንዘብ ኣእቱ።", errBingo: "❌ ገና ቢንጎ ኣይኮነን!" },
+      om: { prize: "Badhaasa", players: "Taphattoota", myCards: "Kan Qabatte", selectTitle: (b) => `⏳ Kaarteelaa Filadhu (${b} ETB | Ol'aanaa 4)`, calledTitle: "🎱 Lakkoofsa Waamame", winnerTitle: "🏆 Mo'ataan Argameera!", cardLabel: "Kaarteelaa #", errMax4: "⚠️ Marsaa tokkotti kaarteelaa 4 ol qabachuun hin danda'amu!", errBal: "⚠️ Herrega gahaa hin qabdu! Maaloo galchi.", errBingo: "❌ Ammallee BINGO hin taane!" },
+      en: { prize: "Prize", players: "Players", myCards: "Selected", selectTitle: (b) => `⏳ Pick Cards (${b} ETB | Max 4)`, calledTitle: "🎱 Called Number", winnerTitle: "🏆 We Have a Winner!", cardLabel: "Card #", errMax4: "⚠️ Maximum 4 cards allowed per round!", errBal: "⚠️ Insufficient balance! Please deposit.", errBingo: "❌ Not a valid BINGO yet!" }
+    };
+
+    let curLang = "am";
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (tg) { tg.ready(); tg.expand(); }
+
+    const params = new URLSearchParams(window.location.search);
+    function getUserId() { return parseInt(params.get("uid")) || (window.Telegram?.WebApp?.initDataUnsafe?.user?.id) || 0; }
+    let currentBet = [10, 20, 30, 50, 100].includes(parseInt(params.get("bet"))) ? parseInt(params.get("bet")) : 10;
+    let balance = parseFloat(params.get("bal") || "0");
+    let myCards = {};
+
+    function syncUserUI() {
+      document.getElementById("uBal").textContent = balance.toFixed(2) + " ETB";
+      const u = window.Telegram?.WebApp?.initDataUnsafe?.user;
+      if (u?.first_name) document.getElementById("uName").textContent = u.first_name;
+    }
+    syncUserUI();
+ function setLang(lang, btn) {
+      curLang = lang;
+      document.querySelectorAll(".lang-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      document.querySelectorAll("[data-t]").forEach(el => { el.textContent = TRANSLATIONS[lang][el.getAttribute("data-t")]; });
+      document.getElementById("phaseTitle").textContent = TRANSLATIONS[curLang].selectTitle(currentBet);
+      renderPlayBoards();
+    }
+
+    function switchBet(bet) {
+      if (bet === currentBet) return;
+      currentBet = bet;
+      myCards = {};
+      document.getElementById("myCount").textContent = "0";
+      document.getElementById("phaseTitle").textContent = TRANSLATIONS[curLang].selectTitle(currentBet);
+      renderPlayBoards();
+      connectWS();
+    }
+
+    const gridEl = document.getElementById("cardsGrid");
+    for (let i = 1; i <= 700; i++) {
+      const btn = document.createElement("button");
+      btn.className = "c-btn";
+      btn.id = "c-" + i;
+      btn.textContent = i;
+      btn.onclick = () => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ action: "SELECT_CARD", user_id: getUserId(), card_id: i })); };
+      gridEl.appendChild(btn);
+    }
+
+    let ws;
+    function connectWS() {
+      if (ws) { ws.onclose = null; ws.close(); }
+      document.querySelectorAll(".stake-btn").forEach(btn => btn.classList.toggle("active", parseInt(btn.textContent) === currentBet));
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      ws = new WebSocket(`${proto}//${location.host}/ws/${currentBet}`);
+      ws.onopen = () => { syncUserUI(); ws.send(JSON.stringify({ action: "GET_USER", user_id: getUserId() })); };
+      ws.onclose = () => setTimeout(connectWS, 3000);
+      ws.onmessage = (e) => {
+        const data = JSON.parse(e.data);
+        const T = TRANSLATIONS[curLang];
+        if (data.type === "USER_INFO") { balance = data.balance; syncUserUI(); }
+        if (data.type === "ERROR") { alert(data.code === "MAX_4" ? T.errMax4 : (data.code === "NO_BAL" ? T.errBal : T.errBingo)); }
+        if (data.type === "CARD_CONFIRMED") {
+          const m = Array.from({ length: 5 }, () => Array(5).fill(false)); m[2][2] = true;
+          myCards[data.card_id] = { grid: data.grid, marked: m };
+          balance = data.new_balance; syncUserUI();
+          document.getElementById("myCount").textContent = Object.keys(myCards).length;
+          renderPlayBoards();
+        }
+        if (data.type === "STATE") {
+          document.getElementById("pCount").textContent = data.players_count;
+          document.getElementById("prizePool").textContent = data.prize_pool + " ETB";
+          if (data.phase === "SELECTING") {
+            document.getElementById("selectSection").classList.remove("hidden");
+            document.getElementById("playSection").classList.add("hidden");
+            document.getElementById("phaseTitle").textContent = T.selectTitle(currentBet);
+  <script>
+    const TRANSLATIONS = {
+      am: { prize: "ሽልማት", players: "ተጫዋቾች", myCards: "የያዙት", selectTitle: (b) => `⏳ ካርቴላ ይምረጡ (${b} ETB | ከፍተኛ 4)`, calledTitle: "🎱 የተጠራ ቁጥር", winnerTitle: "🏆 አሸናፊ ተገኝቷል!", cardLabel: "ካርቴላ #", errMax4: "⚠️ በአንድ ዙር ከ4 ካርቴላ በላይ መያዝ አይቻልም!", errBal: "⚠️ በቂ ቀሪ ሂሳብ የለዎትም! እባክዎ ገቢ ያድርጉ።", errBingo: "❌ ገና ቢንጎ አልሆነም!" },
+      ti: { prize: "ሽልማት", players: "ተጻወትቲ", myCards: "ዝሓዝካዮ", selectTitle: (b) => `⏳ ካርቴላ ምረጽ (${b} ETB | ክሳብ 4)`, calledTitle: "🎱 ዝተጸውዐ ቁጽሪ", winnerTitle: "🏆 ተዓዋቲ ተረኺቡ!", cardLabel: "ካርቴላ #", errMax4: "⚠️ ኣብ ሓደ ዙር ልዕሊ 4 ካርቴላ ምሓዝ ኣይከኣልን!", errBal: "⚠️ እኹል ቀሪ ሕሳብ የብልካን! ገንዘብ ኣእቱ።", errBingo: "❌ ገና ቢንጎ ኣይኮነን!" },
+      om: { prize: "Badhaasa", players: "Taphattoota", myCards: "Kan Qabatte", selectTitle: (b) => `⏳ Kaarteelaa Filadhu (${b} ETB | Ol'aanaa 4)`, calledTitle: "🎱 Lakkoofsa Waamame", winnerTitle: "🏆 Mo'ataan Argameera!", cardLabel: "Kaarteelaa #", errMax4: "⚠️ Marsaa tokkotti kaarteelaa 4 ol qabachuun hin danda'amu!", errBal: "⚠️ Herrega gahaa hin qabdu! Maaloo galchi.", errBingo: "❌ Ammallee BINGO hin taane!" },
+      en: { prize: "Prize", players: "Players", myCards: "Selected", selectTitle: (b) => `⏳ Pick Cards (${b} ETB | Max 4)`, calledTitle: "🎱 Called Number", winnerTitle: "🏆 We Have a Winner!", cardLabel: "Card #", errMax4: "⚠️ Maximum 4 cards allowed per round!", errBal: "⚠️ Insufficient balance! Please deposit.", errBingo: "❌ Not a valid BINGO yet!" }
+    };
+
+    let curLang = "am";
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (tg) { tg.ready(); tg.expand(); }
+
+    const params = new URLSearchParams(window.location.search);
+    function getUserId() { return parseInt(params.get("uid")) || (window.Telegram?.WebApp?.initDataUnsafe?.user?.id) || 0; }
+    let currentBet = [10, 20, 30, 50, 100].includes(parseInt(params.get("bet"))) ? parseInt(params.get("bet")) : 10;
+    let balance = parseFloat(params.get("bal") || "0");
+    let myCards = {};
+
+    function syncUserUI() {
+      document.getElementById("uBal").textContent = balance.toFixed(2) + " ETB";
+      const u = window.Telegram?.WebApp?.initDataUnsafe?.user;
+      if (u?.first_name) document.getElementById("uName").textContent = u.first_name;
+    }
+    syncUserUI();
+
+    function setLang(lang, btn) {
+      curLang = lang;
+      document.querySelectorAll(".lang-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      document.querySelectorAll("[data-t]").forEach(el => { el.textContent = TRANSLATIONS[lang][el.getAttribute("data-t")]; });
+      document.getElementById("phaseTitle").textContent = TRANSLATIONS[curLang].selectTitle(currentBet);
+      renderPlayBoards();
+    }
+
+    function switchBet(bet) {
+      if (bet === currentBet) return;
+      currentBet = bet;
+      myCards = {};
+      document.getElementById("myCount").textContent = "0";
+      document.getElementById("phaseTitle").textContent = TRANSLATIONS[curLang].selectTitle(currentBet);
+      renderPlayBoards();
+      connectWS();
+    }
+
+    const gridEl = document.getElementById("cardsGrid");
+    for (let i = 1; i <= 700; i++) {
+      const btn = document.createElement("button");
+      btn.className = "c-btn";
+      btn.id = "c-" + i;
+      btn.textContent = i;
+      btn.onclick = () => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ action: "SELECT_CARD", user_id: getUserId(), card_id: i })); };
+      gridEl.appendChild(btn);
+    }
+
+    let ws;
+    function connectWS() {
+      if (ws) { ws.onclose = null; ws.close(); }
+      document.querySelectorAll(".stake-btn").forEach(btn => btn.classList.toggle("active", parseInt(btn.textContent) === currentBet));
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      ws = new WebSocket(`${proto}//${location.host}/ws/${currentBet}`);
+      ws.onopen = () => { syncUserUI(); ws.send(JSON.stringify({ action: "GET_USER", user_id: getUserId() })); };
+      ws.onclose = () => setTimeout(connectWS, 3000);
+      ws.onmessage = (e) => {
+        const data = JSON.parse(e.data);
+        const T = TRANSLATIONS[curLang];
+        if (data.type === "USER_INFO") { balance = data.balance; syncUserUI(); }
+        if (data.type === "ERROR") { alert(data.code === "MAX_4" ? T.errMax4 : (data.code === "NO_BAL" ? T.errBal : T.errBingo)); }
+        if (data.type === "CARD_CONFIRMED") {
+          const m = Array.from({ length: 5 }, () => Array(5).fill(false)); m[2][2] = true;
+          myCards[data.card_id] = { grid: data.grid, marked: m };
+          balance = data.new_balance; syncUserUI();
+          document.getElementById("myCount").textContent = Object.keys(myCards).length;
+          renderPlayBoards();
+        }
+        if (data.type === "STATE") {
+          document.getElementById("pCount").textContent = data.players_count;
+          document.getElementById("prizePool").textContent = data.prize_pool + " ETB";
+          if (data.phase === "SELECTING") {
+            document.getElementById("selectSection").classList.remove("hidden");
+            document.getElementById("playSection").classList.add("hidden");
+            document.getElementById("phaseTitle").textContent = T.selectTitle(currentBet);
+            document.getElementById("timerDisplay").textContent = data.timer + "s";
+            if (data.cards_count === 0 && Object.keys(myCards).length > 0) { myCards = {}; document.getElementById("myCount").textContent = "0"; renderPlayBoards(); }
+            for (let i = 1; i <= 700; i++) document.getElementById("c-" + i).className = "c-btn" + (myCards[i] ? " mine" : (data.taken_cards.includes(i) ? " taken" : ""));
+          } else if (data.phase === "PLAYING") {
+            if (Object.keys(myCards).length > 0) { document.getElementById("selectSection").classList.add("hidden"); document.getElementById("playSection").classList.remove("hidden"); }
+            const last = data.called_numbers[data.called_numbers.length - 1];
+            document.getElementById("phaseTitle").textContent = T.calledTitle;
+            document.getElementById("timerDisplay").textContent = last ? `${["B","I","N","G","O"][Math.floor((last - 1) / 15)]}-${last}` : "Start!";
+          }
+          if (data.winner) {
+            document.getElementById("phaseTitle").textContent = T.winnerTitle;
+            document.getElementById("timerDisplay").textContent = `${data.winner.name} (#${data.winner.card_id}) - ${data.winner.prize} ETB!`;
+            myCards = {}; document.getElementById("myCount").textContent = "0";
+            ws.send(JSON.stringify({ action: "GET_USER", user_id: getUserId() }));
+          }
+        }
+      };
+    }
+
+    function renderPlayBoards() {
+      const container = document.getElementById("playSection"); container.innerHTML = "";
+      const T = TRANSLATIONS[curLang];
+      Object.entries(myCards).forEach(([cid, info]) => {
+        const cardWrap = document.createElement("div"); cardWrap.className = "single-card";
+        cardWrap.innerHTML = `<div style="font-weight:800;font-size:0.85rem;">${T.cardLabel}${cid} (${currentBet} ETB)</div><div class="b-cols"><div>B</div><div>I</div><div>N</div><div>G</div><div>O</div></div>`;
+        const board = document.createElement("div"); board.className = "mini-board";
+        for (let r = 0; r < 5; r++) {
+          for (let c = 0; c < 5; c++) {
+            const val = info.grid[r][c]; const cell = document.createElement("div");
+            cell.className = "cell" + (info.marked[r][c] ? " marked" : ""); cell.textContent = val === 0 ? "★" : val;
+            if (val !== 0) cell.onclick = () => { info.marked[r][c] = !info.marked[r][c]; cell.classList.toggle("marked"); };
+            board.appendChild(cell);
+          }
+        }
+        cardWrap.appendChild(board);
+        const bingoBtn = document.createElement("button"); bingoBtn.className = "bingo-btn"; bingoBtn.textContent = "🎉 BINGO!";
+        bingoBtn.onclick = () => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ action: "CLAIM_BINGO", user_id: getUserId(), card_id: parseInt(cid) })); };
+        cardWrap.appendChild(bingoBtn); container.appendChild(cardWrap);
+      });
+    }
+    connectWS();
+  </script>
+</body>
+</html>
