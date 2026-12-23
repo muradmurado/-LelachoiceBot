@@ -1,0 +1,193 @@
+  <script>
+    const TRANSLATIONS = {
+      am: { players: "ተጫዋቾች", myCards: "የያዙት", selectTitle: (b) => `⏳ ካርቴላ ይምረጡ (${b} ETB | ለመሰረዝ ድጋሚ ይንኩ)`, calledTitle: "ቁጥሮች እየተጠሩ ነው...", cardLabel: "ካርቴላ #", errMax4: "ከ4 በላይ አይቻልም!", errBal: "በቂ ሂሳብ የለዎትም!", errBingo: "ገና ቢንጎ አልሆነም!" },
+      ti: { players: "ተጻወትቲ", myCards: "ዝሓዝካዮ", selectTitle: (b) => `⏳ ካርቴላ ምረጽ (${b} ETB | ንምስራዝ ድገም)`, calledTitle: "ቁጽርታት ይጽውዑ ኣለዉ...", cardLabel: "ካርቴላ #", errMax4: "ልዕሊ 4 ኣይከኣልን!", errBal: "እኹል ሕሳብ የብልካን!", errBingo: "ገና ቢንጎ ኣይኮነን!" },
+      om: { players: "Taphattoota", myCards: "Kan Qabatte", selectTitle: (b) => `⏳ Kaarteelaa Filadhu (${b} ETB | Haquuf irra deebi'i)`, calledTitle: "Lakkoofsi waamamaa jira...", cardLabel: "Kaarteelaa #", errMax4: "4 ol hin danda'amu!", errBal: "Herrega gahaa hin qabdu!", errBingo: "BINGO hin taane!" },
+      en: { players: "Players", myCards: "Selected", selectTitle: (b) => `⏳ Pick Cards (${b} ETB | Tap again to remove)`, calledTitle: "Calling numbers...", cardLabel: "Card #", errMax4: "Max 4 cards!", errBal: "Low balance!", errBingo: "Not BINGO yet!" }
+    };
+
+    let curLang = "am", soundOn = true, autoMark = true, lastSpoken = null, winSpoken = false, audioCtx = null;
+    const params = new URLSearchParams(window.location.search);
+    const getUid = () => parseInt(params.get("uid")) || (window.Telegram?.WebApp?.initDataUnsafe?.user?.id) || 0;
+    let currentBet = [10, 20, 30, 50, 100].includes(parseInt(params.get("bet"))) ? parseInt(params.get("bet")) : 10;
+    let balance = parseFloat(params.get("bal") || "0");
+    let myCards = {};
+
+    function unlockAudio() {
+      if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+    }
+    document.addEventListener("touchstart", unlockAudio, { once: true });
+    document.addEventListener("click", unlockAudio, { once: true });
+
+    function playTone(freq = 660, dur = 0.14) {
+      if (!soundOn) return;
+      try {
+        unlockAudio();
+        const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.18, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(); osc.stop(audioCtx.currentTime + dur);
+      } catch (e) {}
+    }
+
+    function speakText(txt, isWin = false) {
+      if (!soundOn) return;
+      playTone(isWin ? 880 : 620, isWin ? 0.35 : 0.15);
+      if ("speechSynthesis" in window) {
+        try {
+          window.speechSynthesis.cancel();
+          const u = new SpeechSynthesisUtterance(txt);
+          u.lang = "en-US"; u.rate = 0.95; u.volume = 1.0;
+          window.speechSynthesis.speak(u);
+        } catch (e) {}
+      }
+    }
+
+    function toggleSound() {
+      soundOn = !soundOn;
+      const b = document.getElementById("soundBtn");
+      b.textContent = soundOn ? "🔊" : "🔇";
+      b.classList.toggle("on", soundOn);
+      if (soundOn) speakText("Sound on");
+    }
+
+    function toggleAuto() {
+      autoMark = !autoMark;
+      const b = document.getElementById("autoBtn");
+      b.textContent = autoMark ? "⚡ AUTO" : "✋ MANUAL";
+      b.classList.toggle("on", autoMark);
+    }
+
+    function syncUI() {
+      if (window.Telegram?.WebApp) { window.Telegram.WebApp.ready(); window.Telegram.WebApp.expand(); }
+      document.getElementById("uBal").textContent = balance.toFixed(2) + " ETB";
+      const u = window.Telegram?.WebApp?.initDataUnsafe?.user;
+      if (u?.first_name) document.getElementById("uName").textContent = u.first_name;
+    }
+
+    function setLang(lang, btn) {
+      curLang = lang;
+      document.querySelectorAll(".lang-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      document.querySelectorAll("[data-t]").forEach(el => el.textContent = TRANSLATIONS[lang][el.getAttribute("data-t")]);
+      document.getElementById("phaseTitle").textContent = TRANSLATIONS[curLang].selectTitle(currentBet);
+      renderPlayBoards();
+    }
+
+    function switchBet(bet) {
+      if (bet === currentBet) return;
+      currentBet = bet; myCards = {}; lastSpoken = null; winSpoken = false;
+      document.getElementById("myCount").textContent = "0";
+      document.getElementById("phaseTitle").textContent = TRANSLATIONS[curLang].selectTitle(currentBet);
+      renderPlayBoards(); connectWS();
+    }
+        const gridEl = document.getElementById("cardsGrid");
+    for (let i = 1; i <= 700; i++) {
+      const btn = document.createElement("button");
+      btn.className = "c-btn"; btn.id = "c-" + i; btn.textContent = i;
+      btn.onclick = () => { unlockAudio(); if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ action: "SELECT_CARD", user_id: getUid(), card_id: i })); };
+      gridEl.appendChild(btn);
+    }
+
+    let ws;
+    function connectWS() {
+      if (ws) { ws.onclose = null; ws.close(); }
+      document.querySelectorAll(".stake-btn").forEach(btn => btn.classList.toggle("active", parseInt(btn.textContent) === currentBet));
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      ws = new WebSocket(`${proto}//${location.host}/ws/${currentBet}`);
+      ws.onopen = () => { syncUI(); setTimeout(() => { syncUI(); ws.send(JSON.stringify({ action: "GET_USER", user_id: getUid() })); }, 400); };
+      ws.onclose = () => setTimeout(connectWS, 3000);
+      ws.onmessage = (e) => {
+        const data = JSON.parse(e.data);
+        const T = TRANSLATIONS[curLang];
+        if (data.type === "USER_INFO") { balance = data.balance; syncUI(); }
+        if (data.type === "ERROR") alert(data.code === "MAX_4" ? T.errMax4 : (data.code === "NO_BAL" ? T.errBal : T.errBingo));
+        if (data.type === "CARD_CONFIRMED") {
+          const m = Array.from({ length: 5 }, () => Array(5).fill(false)); m[2][2] = true;
+          myCards[data.card_id] = { grid: data.grid, marked: m };
+          balance = data.new_balance; syncUI(); playTone(750, 0.1);
+          document.getElementById("myCount").textContent = Object.keys(myCards).length;
+          renderPlayBoards();
+        }
+        if (data.type === "CARD_REMOVED") {
+          delete myCards[data.card_id];
+          balance = data.new_balance; syncUI(); playTone(420, 0.1);
+          document.getElementById("myCount").textContent = Object.keys(myCards).length;
+          renderPlayBoards();
+        }
+        if (data.type === "STATE") {
+          document.getElementById("pCount").textContent = data.players_count;
+          document.getElementById("prizePool").textContent = data.prize_pool + " ETB";
+          document.getElementById("livePrize").textContent = data.prize_pool + " ETB";
+          const winBox = document.getElementById("winnerBanner");
+          if (data.phase === "SELECTING") {
+            lastSpoken = null; winSpoken = false; winBox.classList.add("hidden");
+            document.getElementById("selectBanner").classList.remove("hidden");
+            document.getElementById("selectSection").classList.remove("hidden");
+            document.getElementById("liveBar").classList.add("hidden");
+            document.getElementById("playSection").classList.add("hidden");
+            document.getElementById("phaseTitle").textContent = T.selectTitle(currentBet);
+            document.getElementById("timerDisplay").textContent = data.timer + "s";
+            if (data.cards_count === 0 && Object.keys(myCards).length > 0) { myCards = {}; document.getElementById("myCount").textContent = "0"; renderPlayBoards(); }
+            for (let i = 1; i <= 700; i++) document.getElementById("c-" + i).className = "c-btn" + (myCards[i] ? " mine" : (data.taken_cards.includes(i) ? " taken" : ""));
+          } else if (data.phase === "PLAYING") {
+            document.getElementById("selectBanner").classList.add("hidden");
+            document.getElementById("liveBar").classList.remove("hidden");
+            if (Object.keys(myCards).length > 0) { document.getElementById("selectSection").classList.add("hidden"); document.getElementById("playSection").classList.remove("hidden"); }
+            const called = data.called_numbers;
+            document.getElementById("callCount").textContent = called.length;
+            if (called.length > 0) {
+              const last = called[called.length - 1];
+              const lettr = ["B", "I", "N", "G", "O"][Math.floor((last - 1) / 15)];
+              document.getElementById("lastLet").textContent = lettr;
+              document.getElementById("lastNum").textContent = last;
+              if (last !== lastSpoken) { lastSpoken = last; speakText(`${lettr} ${last}`); }
+              document.getElementById("histBalls").innerHTML = called.slice(-7).reverse().map(n => `<div class="h-ball">${["B","I","N","G","O"][Math.floor((n - 1) / 15)]}${n}</div>`).join("");
+              if (autoMark) {
+                let updated = false;
+                Object.values(myCards).forEach(info => {
+                  for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) if (called.includes(info.grid[r][c]) && !info.marked[r][c]) { info.marked[r][c] = true; updated = true; }
+                });
+                if (updated) renderPlayBoards();
+              }
+            }
+          }
+          if (data.winners && data.winners.length > 0) {
+            winBox.classList.remove("hidden");
+            winBox.innerHTML = `<div style="font-size:1.1rem;font-weight:900;color:#fbbf24;margin-bottom:4px;">🏆 BINGO! አሸናፊዎች (${data.winners.length})</div>` + data.winners.map(w => `<div>👤 <b>${w.name}</b> | 🎟 <b>#${w.card_id}</b> | 💰 <b>${w.prize} ETB</b></div>`).join("");
+            if (!winSpoken) { winSpoken = true; speakText(`Bingo! Bingo! Winner is ${data.winners.map(w => w.name).join(" and ")}`, true); }
+            myCards = {}; document.getElementById("myCount").textContent = "0";
+            setTimeout(() => ws.send(JSON.stringify({ action: "GET_USER", user_id: getUid() })), 2500);
+          }
+        }
+      };
+    }
+
+    function renderPlayBoards() {
+      const container = document.getElementById("playSection"); container.innerHTML = "";
+      const T = TRANSLATIONS[curLang];
+      Object.entries(myCards).forEach(([cid, info]) => {
+        const cardWrap = document.createElement("div"); cardWrap.className = "single-card";
+        cardWrap.innerHTML = `<div style="font-weight:800;font-size:0.8rem;">${T.cardLabel}${cid} (${currentBet} ETB)</div><div class="b-cols"><div>B</div><div>I</div><div>N</div><div>G</div><div>O</div></div>`;
+        const board = document.createElement("div"); board.className = "mini-board";
+        for (let r = 0; r < 5; r++) {
+          for (let c = 0; c < 5; c++) {
+            const val = info.grid[r][c]; const cell = document.createElement("div");
+            cell.className = "cell" + (info.marked[r][c] ? " marked" : ""); cell.textContent = val === 0 ? "★" : val;
+            if (val !== 0) cell.onclick = () => { info.marked[r][c] = !info.marked[r][c]; cell.classList.toggle("marked"); };
+            board.appendChild(cell);
+          }
+        }
+        cardWrap.appendChild(board);
+        const bingoBtn = document.createElement("button"); bingoBtn.className = "bingo-btn"; bingoBtn.textContent = "🎉 BINGO!";
+        bingoBtn.onclick = () => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ action: "CLAIM_BINGO", user_id: getUid(), card_id: parseInt(cid) })); };
+        cardWrap.appendChild(bingoBtn); container.appendChild(cardWrap);
+      });
+    }
+    window.addEventListener("load", () => { syncUI(); connectWS(); });
+  </script>
+</body>
+</html>
