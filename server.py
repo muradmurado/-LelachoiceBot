@@ -13,50 +13,36 @@ ALLOWED_BETS = [10, 20, 30, 50, 100]
 def generate_card(cid: int):
     rng = random.Random(cid)
     cols = [rng.sample(range(r[0], r[1] + 1), 5) for r in [(1,15),(16,30),(31,45),(46,60),(61,75)]]
-    g = [[cols[c][r] for c in range(5)] for r in range(5)]
-    g[2][2] = 0
-    return g
+    g = [[cols[c][r] for c in range(5)] for r in range(5)]; g[2][2] = 0; return g
 
 def get_patterns(cid: int):
     g = generate_card(cid)
-    rows = [[g[i][c] for c in range(5)] for i in range(5)]
-    cols = [[g[r][i] for r in range(5)] for i in range(5)]
-    diags = [[g[i][i] for i in range(5)], [g[i][4-i] for i in range(5)]]
-    corners = [[g[0][0], g[0][4], g[4][0], g[4][4]]]
-    return rows + cols + diags + corners
+    return [[g[i][c] for c in range(5)] for i in range(5)] + [[g[r][i] for r in range(5)] for i in range(5)] + [[g[i][i] for i in range(5)], [g[i][4-i] for i in range(5)], [g[0][0], g[0][4], g[4][0], g[4][4]]]
 
 class BingoRoom:
     def __init__(self, bet: int):
         self.bet, self.phase, self.timer, self.taken, self.called, self.pool, self.winners, self.clients = float(bet), "SELECTING", 30, {}, [], [], [], set()
-
     async def broadcast(self, d: dict):
         msg, dead = json.dumps(d), set()
         for ws in self.clients:
             try: await ws.send_text(msg)
             except Exception: dead.add(ws)
         self.clients -= dead
-
     def state(self):
         return {"type": "STATE", "bet_amount": self.bet, "phase": self.phase, "timer": self.timer, "taken_cards": list(self.taken.keys()), "players_count": len(set(v["user_id"] for v in self.taken.values())), "cards_count": len(self.taken), "prize_pool": round(len(self.taken)*self.bet*0.8, 2), "called_numbers": self.called, "winners": self.winners}
-
     async def game_loop(self):
         while True:
             self.phase, self.taken, self.called, self.winners = "SELECTING", {}, [], []
-            for t in range(30, 0, -1):
-                self.timer = t; await self.broadcast(self.state()); await asyncio.sleep(1)
+            for t in range(30, 0, -1): self.timer = t; await self.broadcast(self.state()); await asyncio.sleep(1)
             if not self.taken: continue
-            self.phase, self.pool = "PLAYING", list(range(1, 76))
-            random.shuffle(self.pool); await self.broadcast(self.state())
+            self.phase, self.pool = "PLAYING", list(range(1, 76)); random.shuffle(self.pool); await self.broadcast(self.state())
             while self.pool and not self.winners:
-                await asyncio.sleep(3)
-                self.called.append(self.pool.pop())
-                cset = set(self.called) | {0}
+                await asyncio.sleep(3); self.called.append(self.pool.pop()); cset = set(self.called) | {0}
                 for cid, h in self.taken.items():
                     if any(all(n in cset for n in pat) for pat in get_patterns(cid)):
                         self.winners.append({"user_id": h["user_id"], "name": h["name"], "card_id": cid, "prize": 0.0})
                 if self.winners:
-                    share = round((len(self.taken)*self.bet*0.8)/len(self.winners), 2)
-                    w_cids = set()
+                    share = round((len(self.taken)*self.bet*0.8)/len(self.winners), 2); w_cids = set()
                     for w in self.winners:
                         w["prize"] = share; add_win_balance(w["user_id"], share); w_cids.add(w["card_id"])
                         try: await tg_app.bot.send_message(chat_id=w["user_id"], text=f"🎉 እንኳን ደስ ያለዎት! በካርቴላ #{w['card_id']} ({int(self.bet)} ETB መደብ) አሸንፈው {share:.2f} ETB ወደ Withdrawable ሂሳብዎ ገብቷል!")
@@ -88,10 +74,8 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
-
 @app.get("/ping")
 async def ping(): return {"status": "alive"}
-
 @app.get("/")
 async def serve_index(): return FileResponse("index.html")
 
@@ -101,37 +85,30 @@ async def ws_ep(ws: WebSocket, bet: int):
     rm = rooms[bet]; await ws.accept(); rm.clients.add(ws); await ws.send_text(json.dumps(rm.state()))
     try:
         while True:
-            d = json.loads(await ws.receive_text())
-            act, uid = d.get("action"), int(d.get("user_id", 0))
+            d = json.loads(await ws.receive_text()); act, uid = d.get("action"), int(d.get("user_id", 0))
             if act == "GET_USER":
-                u = get_user(uid)
-                await ws.send_text(json.dumps({"type": "USER_INFO", "balance": round(u[3]+u[4], 2) if u else 0.0}))
+                u = get_user(uid); await ws.send_text(json.dumps({"type": "USER_INFO", "balance": round(u[3]+u[4], 2) if u else 0.0}))
             elif act == "SELECT_CARD" and rm.phase == "SELECTING":
                 cid = int(d.get("card_id", 0))
                 if 1 <= cid <= 700:
                     if cid in rm.taken and rm.taken[cid]["user_id"] == uid:
-                        del rm.taken[cid]
-                        nb = refund_play_balance(uid, rm.bet)
-                        await ws.send_text(json.dumps({"type": "CARD_REMOVED", "card_id": cid, "new_balance": nb}))
-                        await rm.broadcast(rm.state())
+                        del rm.taken[cid]; nb = refund_play_balance(uid, rm.bet)
+                        await ws.send_text(json.dumps({"type": "CARD_REMOVED", "card_id": cid, "new_balance": nb})); await rm.broadcast(rm.state())
                     elif cid not in rm.taken:
                         if len([c for c, i in rm.taken.items() if i["user_id"] == uid]) >= 4:
                             await ws.send_text(json.dumps({"type": "ERROR", "code": "MAX_4"})); continue
                         u = get_user(uid)
                         if not u or (u[3]+u[4]) < rm.bet:
                             await ws.send_text(json.dumps({"type": "ERROR", "code": "NO_BAL"})); continue
-                        nb = deduct_play_balance(uid, rm.bet)
-                        rm.taken[cid] = {"user_id": uid, "name": u[1]}
-                        await ws.send_text(json.dumps({"type": "CARD_CONFIRMED", "card_id": cid, "grid": generate_card(cid), "new_balance": nb}))
-                        await rm.broadcast(rm.state())
+                        nb = deduct_play_balance(uid, rm.bet); rm.taken[cid] = {"user_id": uid, "name": u[1]}
+                        await ws.send_text(json.dumps({"type": "CARD_CONFIRMED", "card_id": cid, "grid": generate_card(cid), "new_balance": nb})); await rm.broadcast(rm.state())
             elif act == "CLAIM_BINGO" and rm.phase == "PLAYING":
                 cid = int(d.get("card_id", 0)); h = rm.taken.get(cid)
                 if h and h["user_id"] == uid and not any(w["card_id"] == cid for w in rm.winners):
                     cset = set(rm.called) | {0}
                     if any(all(n in cset for n in pat) for pat in get_patterns(cid)):
                         est = round((len(rm.taken)*rm.bet*0.8)/(len(rm.winners)+1), 2)
-                        rm.winners.append({"user_id": uid, "name": h["name"], "card_id": cid, "prize": est})
-                        await rm.broadcast(rm.state())
+                        rm.winners.append({"user_id": uid, "name": h["name"], "card_id": cid, "prize": est}); await rm.broadcast(rm.state())
                     else: await ws.send_text(json.dumps({"type": "ERROR", "code": "NOT_BINGO"}))
     except WebSocketDisconnect: rm.clients.discard(ws)
     
