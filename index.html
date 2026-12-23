@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="am">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>LELA BINGO</title>
+  <script>const s=document.createElement("script");s.src="https://"+"telegram.org"+"/js/telegram-web-app.js";document.head.appendChild(s);</script>
+  <style>
+    :root{--bg:#0b132b;--card:#1c2541;--tile:#3a506b;--marked:#10b981;--gold:#fbbf24;--red:#ef4444}
+    *{box-sizing:border-box;font-family:system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+    body{margin:0;background:var(--bg);color:#fff;display:flex;flex-direction:column;align-items:center;padding:8px 8px 75px}
+    .bar{width:100%;max-width:440px;display:flex;gap:5px;justify-content:center;margin-bottom:8px}
+    .l-btn,.s-btn{background:var(--card);color:#cbd5e1;border:1px solid #3a506b;padding:6px 10px;border-radius:8px;font-size:.8rem;font-weight:800;cursor:pointer}
+    .s-btn{flex:1;padding:7px 2px;color:#fff}
+    .l-btn.active{background:var(--gold);color:#000;border-color:var(--gold)}
+    .s-btn.active{background:var(--marked);color:#000;border-color:var(--marked)}
+    .hdr{width:100%;max-width:440px;display:flex;justify-content:space-between;align-items:center;background:var(--card);padding:9px 10px;border-radius:10px;margin-bottom:8px;border:1px solid var(--gold);font-size:.82rem}
+    .i-btn{background:#334155;color:#fff;border:none;border-radius:6px;padding:4px 8px;font-size:.82rem;cursor:pointer;font-weight:800}
+    .i-btn.on{background:var(--marked);color:#000}
+    .l-bar{width:100%;max-width:440px;background:#1e293b;padding:10px;border-radius:12px;margin-bottom:10px;border:1px solid #334155}
+    .b-row{display:flex;align-items:center;gap:8px}
+    .p-pill{background:#0f172a;border:1px solid var(--gold);padding:6px 8px;border-radius:8px;text-align:center}
+    .p-pill small{display:block;font-size:.65rem;color:#94a3b8}
+    .p-pill b{color:var(--gold);font-size:.9rem}
+    .b-ball{min-width:52px;height:52px;border-radius:50%;background:radial-gradient(circle at 30% 30%,#fff,#cbd5e1);color:#0b132b;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:900;border:3px solid var(--gold)}
+    .b-ball small{font-size:.65rem;color:#059669;line-height:1}
+    .b-ball span{font-size:1.2rem;line-height:1.1}
+    .h-balls{display:flex;gap:4px;overflow-x:auto;flex:1;padding:2px 0}
+    .h-ball{min-width:32px;height:32px;border-radius:50%;background:#0f172a;border:1px solid #475569;display:flex;align-items:center;justify-content:center;font-size:.7rem;font-weight:800;color:#fbbf24}
+    .c-row{display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding-top:8px;border-top:1px solid #334155;font-size:.8rem}
+    .s-ban{width:100%;max-width:440px;background:#1e293b;padding:10px;border-radius:12px;text-align:center;margin-bottom:10px}
+    .tmr{font-size:1.6rem;font-weight:900;color:var(--gold);margin:2px 0}
+    .w-box{width:100%;max-width:440px;background:linear-gradient(135deg,#065f46,#047857);border:2px solid var(--gold);padding:12px;border-radius:14px;text-align:center;margin-bottom:10px}
+    .c-grid{width:100%;max-width:440px;display:grid;grid-template-columns:repeat(7,1fr);gap:5px;max-height:360px;overflow-y:auto;background:var(--card);padding:10px;border-radius:12px}
+    .c-btn{background:var(--tile);color:#fff;border:none;padding:10px 0;border-radius:6px;font-weight:700;cursor:pointer}
+    .c-btn.taken{background:var(--red);opacity:.45;cursor:not-allowed}
+    .c-btn.mine{background:var(--marked);color:#000}
+    .b-wrap{width:100%;max-width:440px;display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+    .s-card{background:var(--card);padding:6px;border-radius:10px;border:1px solid rgba(251,191,36,.4);text-align:center}
+    .b-cols{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;font-weight:900;color:var(--gold);font-size:.75rem;margin-top:3px}
+    .m-brd{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;margin-top:3px}
+    .cell{aspect-ratio:1;background:var(--tile);border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:.78rem;font-weight:800;cursor:pointer}
+    .cell.marked{background:var(--marked);color:#000}
+    .b-btn{margin-top:6px;width:100%;background:var(--gold);color:#000;border:none;padding:6px;font-size:.85rem;font-weight:900;border-radius:6px;cursor:pointer}
+    .w-crd{width:100%;max-width:440px;background:#162032;border:1px solid #2d3e58;border-radius:14px;padding:14px;margin-bottom:12px}
+    .w-crd.g{background:linear-gradient(135deg,#291d0e,#1c1610);border-color:#78552b}
+    .w-val{font-size:1.7rem;font-weight:900;margin:4px 0 10px}
+    .w-btn{border:none;padding:8px 14px;border-radius:8px;font-weight:800;cursor:pointer;font-size:.85rem}
+    .m-bg{position:fixed;inset:0;background:rgba(0,0,0,.8);display:flex;align-items:center;justify-content:center;z-index:99;padding:14px}
+    .m-box{width:100%;max-width:380px;background:#1e293b;border:1px solid var(--gold);border-radius:14px;padding:16px}
+    .inp{width:100%;padding:10px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;margin:6px 0 10px;font-size:.95rem}
+    .nav{position:fixed;bottom:0;left:0;right:0;background:#0f172a;border-top:1px solid #334155;display:flex;justify-content:space-around;padding:8px 0;z-index:50}
+    .n-btn{background:none;border:none;color:#94a3b8;font-size:.82rem;font-weight:800;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}
+    .n-btn.active{color:var(--gold)}
+    .tx{background:#162032;border:1px solid #2d3e58;border-radius:10px;padding:10px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;font-size:.82rem}
+    .hidden{display:none!important}
+  </style>
+</head>
+<body>
+  <div id="gTab" style="width:100%;display:flex;flex-direction:column;align-items:center">
+    <div class="bar">
+      <button class="l-btn active" onclick="setL('am',this)">አማርኛ</button>
+      <button class="l-btn" onclick="setL('ti',this)">ትግርኛ</button>
+      <button class="l-btn" onclick="setL('om',this)">Oromoo</button>
+      <button class="l-btn" onclick="setL('en',this)">English</button>
+    </div>
+    <div class="bar">
+      <button class="s-btn" onclick="swB(10)">10 ETB</button>
+      <button class="s-btn" onclick="swB(20)">20 ETB</button>
+      <button class="s-btn" onclick="swB(30)">30 ETB</button>
+      <button class="s-btn" onclick="swB(50)">50 ETB</button>
+      <button class="s-btn" onclick="swB(100)">100 ETB</button>
+    </div>
+    <div class="hdr">
+      <span>👤 <b id="uName">Player</b></span>
+      <span>🏆 <b id="pPool" style="color:var(--gold)">0 ETB</b></span>
+      <span onclick="swT('wallet')" style="cursor:pointer">💰 <b id="uBal" style="color:#34d399">0 ETB</b> ➕</span>
+      <button class="i-btn on" id="sndBtn" onclick="tgSnd()">🔊</button>
+    </div>
+    <div id="wBan" class="w-box hidden"></div>
+    <div id="sBan" class="s-ban">
+      <div id="pTit">⏳ ካርቴላ ይምረጡ (10 ETB | ለመሰረዝ ድጋሚ ይንኩ)</div>
+      <div class="tmr" id="tmr">30s</div>
+      <div style="font-size:.82rem;color:#94a3b8"><span data-t="p">ተጫዋቾች</span>: <b id="pCnt">0</b>/700 | <span data-t="m">የያዙት</span>: <b id="mCnt" style="color:var(--gold)">0</b>/4</div>
+    </div>
+    <div id="lBar" class="l-bar hidden">
+      <div class="b-row">
+        <div class="p-pill"><small>የደራሽ መጠን</small><b id="lPrz">0 ETB</b></div>
+        <div class="b-ball"><small id="lLet">-</small><span id="lNum">--</span></div>
+        <div class="h-balls" id="hBls"></div>
+        <div style="font-size:.75rem;color:#94a3b8"><b id="cCnt">0</b>/75</div>
+      </div>
+      <div class="c-row">
+        <span>🎱 <span data-t="c">ቁጥሮች እየተጠሩ ነው...</span></span>
+        <button class="i-btn on" id="autBtn" onclick="tgAut()">⚡ AUTO</button>
+      </div>
+    </div>
+    <div id="sSec" style="width:100%;max-width:440px"><div class="c-grid" id="cGrid"></div></div>
+    <div id="pSec" class="b-wrap hidden"></div>
+  </div>
+  <div id="wTab" class="hidden" style="width:100%;max-width:440px">
+    <h3 style="text-align:center;margin:6px 0 12px">የኔ ሂሳብ</h3>
+    <div class="w-crd">
+      <div style="font-size:.8rem;color:#94a3b8">መጫወቻ ሂሳብ (Main Balance)</div>
+      <div class="w-val" id="wMB">0.00 <small style="font-size:.9rem;color:#38bdf8">ETB</small></div>
+      <button class="w-btn" style="background:#0ea5e9;color:#fff" onclick="opM('dMod')">ገቢ ለማድረግ (Deposit)</button>
+    </div>
+    <div class="w-crd g">
+      <div style="font-size:.8rem;color:#fbbf24">ዋና ሂሳብ (Withdrawable)</div>
+      <div class="w-val" id="wWB">0.00 <small style="font-size:.9rem;color:#fbbf24">ETB</small></div>
+      <button class="w-btn" style="background:#d97706;color:#fff" onclick="opM('wMod')">ወጪ ለማድረግ (Withdraw)</button>
+    </div>
+    <div style="font-weight:800;margin:12px 0 8px;font-size:.9rem">የዝውውር ታሪክ</div>
+    <div id="txL"></div>
+  </div>
+  <div id="dMod" class="m-bg hidden"><div class="m-box">
+    <h4 style="margin:0 0 8px;color:var(--gold)">➕ ገቢ ማድረጊያ (Deposit)</h4>
+    <div style="font-size:.78rem;background:#0f172a;padding:8px;border-radius:8px;margin-bottom:8px">📱 Telebirr: <b>0933219291</b> (Murad)<br>🏦 CBE: <b>1000445170268</b> (Murad Abaynew)</div>
+    <select id="dM" class="inp"><option value="Telebirr">Telebirr</option><option value="CBE">CBE (ንግድ ባንክ)</option></select>
+    <input id="dA" type="number" class="inp" placeholder="የብር መጠን (ቢያንስ 10 ETB)" />
+    <input id="dR" type="text" class="inp" placeholder="የደረሰኝ ቁጥር / SMS ጽሑፍ ያስገቡ" />
+    <div style="display:flex;gap:8px"><button class="w-btn" style="flex:1;background:#10b981;color:#000" onclick="subD()">ላክ (Submit)</button><button class="w-btn" style="background:#475569;color:#fff" onclick="clM()">ዝጋ</button></div>
+  </div></div>
+  <div id="wMod" class="m-bg hidden"><div class="m-box">
+    <h4 style="margin:0 0 8px;color:var(--gold)">💸 ወጪ ማድረጊያ (Withdraw)</h4>
+    
