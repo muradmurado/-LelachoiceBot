@@ -79,8 +79,7 @@ async def handle_contact(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if db[5]: run_q("UPDATE users SET balance=balance+?, referrals=referrals+1 WHERE user_id=?", (WELCOME_BONUS, db[5]))
         await update.message.reply_text("🎉 እንኳን ደስ ያለዎት! 10.00 ETB ቦነስ ወደ Main Balance ገብቷል!", reply_markup=main_menu_kb())
     await send_play_cards(update, u, get_user(u.id))
-
-async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query; await q.answer()
     uid, d = q.from_user.id, q.data
     db = get_user(uid)
@@ -141,4 +140,15 @@ async def message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         m, amt = context.user_data.get("dep_m", "Telebirr"), context.user_data.get("dep_a", 10)
         context.user_data["st"] = None
         kb = [[InlineKeyboardButton(f"✅ Approve (+{int(amt)})", callback_data=f"adm_dep_{u.id}_{amt}"), InlineKeyboardButton("❌ Reject", callback_data=f"adm_rej_{u.id}")]]
+        msg_txt = f"📥 Deposit | {u.first_name} ({u.id})\n🏦 {m} | 💵 {amt} ETB"
+        if update.message.photo: await context.bot.send_photo(chat_id=ADMIN_ID, photo=update.message.photo[-1].file_id, caption=msg_txt, reply_markup=InlineKeyboardMarkup(kb))
+        else: await context.bot.send_message(chat_id=ADMIN_ID, text=f"{msg_txt}\n📄 {txt}", reply_markup=InlineKeyboardMarkup(kb))
+        await update.message.reply_text("⏳ ደረሰኝዎ ለአድሚን ተልኳል።", reply_markup=main_menu_kb())
+    elif st == "WIT":
+        nums = [float(s) for s in txt.replace("ETB", "").split() if s.replace(".", "", 1).isdigit()]
+        if not nums or nums[0] < MIN_WITHDRAW or nums[0] > db[4]: return await update.message.reply_text(f"❌ ትክክለኛ መጠን ያስገቡ (ከ {MIN_WITHDRAW} እስከ {db[4]:.2f} ETB)።")
+        context.user_data["st"] = None
+        kb = [[InlineKeyboardButton("✅ Paid", callback_data=f"adm_wit_{u.id}_{nums[0]}"), InlineKeyboardButton("❌", callback_data=f"adm_rej_{u.id}")]]
+        await context.bot.send_message(chat_id=ADMIN_ID, text=f"📤 Withdraw: {nums[0]} ETB\n👤 {u.first_name} ({u.id})\n🏦 {txt}", reply_markup=InlineKeyboardMarkup(kb))
+        await update.message.reply_text("⏳ የWithdraw ጥያቄዎ ተልኳል።", reply_markup=main_menu_kb())
         
