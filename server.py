@@ -1,0 +1,154 @@
+import os, json, random, asyncio, edge_tts
+from datetime import datetime
+from contextlib import asynccontextmanager
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, Response
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+from telegram.ext import Application, CommandHandler, CallbackQueryHandler, MessageHandler, filters
+from db import init_db, run_q
+from bot_handlers import ADMIN_ID, get_user, add_main_balance, add_win_balance, deduct_play_balance, refund_play_balance, start, handle_contact, button_handler, message_handler
+
+BOT_TOKEN = os.getenv("BOT_TOKEN", "9252859600:AAFhZ7mI2fcHihAxN__vIuiptxArVEEVgQ8")
+ALLOWED_BETS = [10, 20, 30, 50, 100]
+
+def generate_card(cid: int):
+    rng = random.Random(cid)
+    cols = [rng.sample(range(r[0], r[1] + 1), 5) for r in [(1,15),(16,30),(31,45),(46,60),(61,75)]]
+    g = [[cols[c][r] for c in range(5)] for r in range(5)]
+    g[2][2] = 0
+    return g
+
+def get_patterns(cid: int):
+    g = generate_card(cid)
+    return [[g[i][c] for c in range(5)] for i in range(5)] + [[g[r][i] for r in range(5)] for i in range(5)] + [[g[i][i] for i in range(5)], [g[i][4-i] for i in range(5)], [g[0][0], g[0][4], g[4][0], g[4][4]]]
+  class BingoRoom:
+    def __init__(self, bet: int):
+        self.bet, self.phase, self.timer, self.taken, self.called, self.pool, self.winners, self.clients = float(bet), "SELECTING", 30, {}, [], [], [], set()
+
+    async def broadcast(self, d: dict):
+        msg, dead = json.dumps(d), set()
+        for ws in self.clients:
+            try: await ws.send_text(msg)
+            except Exception: dead.add(ws)
+        self.clients -= dead
+
+    def state(self):
+        return {"type": "STATE", "bet_amount": self.bet, "phase": self.phase, "timer": self.timer, "taken_cards": list(self.taken.keys()), "players_count": len(set(v["user_id"] for v in self.taken.values())), "cards_count": len(self.taken), "prize_pool": round(len(self.taken)*self.bet*0.8, 2), "called_numbers": self.called, "winners": self.winners}
+
+    async def game_loop(self):
+        while True:
+            self.phase, self.taken, self.called, self.winners = "SELECTING", {}, [], []
+            for t in range(30, 0, -1): self.timer = t; await self.broadcast(self.state()); await asyncio.sleep(1)
+            if not self.taken: continue
+            self.phase, self.pool = "PLAYING", list(range(1, 76)); random.shuffle(self.pool); await self.broadcast(self.state())
+            while self.pool and not self.winners:
+                await asyncio.sleep(3); self.called.append(self.pool.pop()); cset = set(self.called) | {0}
+                for cid, h in self.taken.items():
+                    if any(all(n in cset for n in pat) for pat in get_patterns(cid)):
+                        self.winners.append({"user_id": h["user_id"], "name": h["name"], "card_id": cid, "prize": 0.0})
+                if self.winners:
+                    share = round((len(self.taken)*self.bet*0.8)/len(self.winners), 2); w_cids = set()
+                    for w in self.winners:
+                        w["prize"] = share; add_win_balance(w["user_id"], share); w_cids.add(w["card_id"])
+                        try: await tg_app.bot.send_message(chat_id=w["user_id"], text=f"🎉 እንኳን ደስ ያለዎት! በካርቴላ #{w['card_id']} ({int(self.bet)} ETB) አሸንፈው {share:.2f} ETB ወደ ዋና ሂሳብዎ (Withdrawable) ገብቷል!")
+                        except Exception: pass
+                    ref = round(self.bet*0.3, 2)
+                    for cid, h in self.taken.items():
+                        if cid not in w_cids and any(sum(1 for n in pat if n in cset) == len(pat) - 1 for pat in get_patterns(cid)):
+                            add_main_balance(h["user_id"], ref)
+                            try: await tg_app.bot.send_message(chat_id=h["user_id"], text=f"🎁 ካርቴላ #{cid} ለ 1 ቁጥር ብቻ ስለቀረዎት 30% ({ref:.2f} ETB) ወደ መጫወቻ ሂሳብዎ ተመላሽ ሆኗል!")
+                            except Exception: pass
+                await self.broadcast(self.state())
+            await asyncio.sleep(7)
+            rooms = {b: BingoRoom(b) for b in ALLOWED_BETS}
+tg_app = Application.builder().token(BOT_TOKEN).build()
+tg_app.add_handler(CommandHandler("start", start))
+tg_app.add_handler(MessageHandler(filters.CONTACT, handle_contact))
+tg_app.add_handler(CallbackQueryHandler(button_handler))
+tg_app.add_handler(MessageHandler((filters.TEXT | filters.PHOTO) & ~filters.COMMAND, message_handler))
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()
+    for r in rooms.values(): asyncio.create_task(r.game_loop())
+    await tg_app.initialize(); await tg_app.start()
+    await tg_app.updater.start_polling(allowed_updates=["message", "callback_query"])
+    yield
+    await tg_app.updater.stop(); await tg_app.stop(); await tg_app.shutdown()
+
+app = FastAPI(lifespan=lifespan)
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+@app.get("/ping")
+async def ping(): return {"status": "alive"}
+
+@app.get("/api/voice")
+async def get_voice(t: str):
+    comm = edge_tts.Communicate(t, "am-ET-MekdesNeural")
+    mp3 = b""
+    async for chunk in comm.stream():
+        if chunk["type"] == "audio": mp3 += chunk["data"]
+    return Response(content=mp3, media_type="audio/mpeg")
+
+@app.get("/")
+async def serve_index(): return FileResponse("index.html")
+  @app.get("/api/wallet/{uid}")
+async def api_wallet(uid: int):
+    u = get_user(uid)
+    txs = run_q("SELECT tx_type, amount, method, status, created_at FROM tx_history WHERE user_id=? ORDER BY id DESC LIMIT 10", (uid,), fetchall=True) or []
+    return {"main_balance": round(u[3], 2) if u else 0.0, "win_balance": round(u[4], 2) if u else 0.0, "history": [{"type": t[0], "amount": t[1], "method": t[2], "status": t[3], "date": t[4]} for t in txs]}
+
+@app.post("/api/deposit")
+async def api_deposit(req: Request):
+    d = await req.json(); uid, amt, method, ref = int(d["user_id"]), float(d["amount"]), d["method"], d["ref"]; u = get_user(uid)
+    if not u or amt < 10: return {"ok": False, "msg": "ቢያንስ 10 ETB ያስገቡ!"}
+    dt = datetime.now().strftime("%m/%d/%Y")
+    run_q("INSERT INTO tx_history (user_id, tx_type, amount, method, status, created_at) VALUES (?, 'DEPOSIT', ?, ?, 'PENDING', ?)", (uid, amt, method, dt))
+    kb = [[InlineKeyboardButton(f"✅ Approve (+{int(amt)} ETB)", callback_data=f"adm_dep_{uid}_{amt}"), InlineKeyboardButton("❌ Reject", callback_data=f"adm_rej_{uid}")]]
+    await tg_app.bot.send_message(chat_id=ADMIN_ID, text=f"📥 Web Deposit | {u[1]} ({uid})\n🏦 {method} | 💵 {amt} ETB\n🧾 Ref/SMS: {ref}", reply_markup=InlineKeyboardMarkup(kb))
+    return {"ok": True, "msg": "ጥያቄዎ ለአድሚን ተልኳል! ሲረጋገጥ ሂሳብዎ ይጨምራል።"}
+
+@app.post("/api/withdraw")
+async def api_withdraw(req: Request):
+    d = await req.json(); uid, amt, method, acc = int(d["user_id"]), float(d["amount"]), d["method"], d["account"]; u = get_user(uid)
+    if not u or amt < 50 or amt > u[4]: return {"ok": False, "msg": "በቂ ዋና ሂሳብ (ቢያንስ 50 ETB) የለዎትም!"}
+    dt = datetime.now().strftime("%m/%d/%Y")
+    run_q("INSERT INTO tx_history (user_id, tx_type, amount, method, status, created_at) VALUES (?, 'WITHDRAW', ?, ?, 'PENDING', ?)", (uid, amt, method, dt))
+    kb = [[InlineKeyboardButton(f"✅ Paid ({int(amt)} ETB)", callback_data=f"adm_wit_{uid}_{amt}"), InlineKeyboardButton("❌ Reject", callback_data=f"adm_rej_{uid}")]]
+    await tg_app.bot.send_message(chat_id=ADMIN_ID, text=f"📤 Web Withdraw | {u[1]} ({uid})\n🏦 {method}: {acc}\n💵 መጠን: {amt} ETB", reply_markup=InlineKeyboardMarkup(kb))
+    return {"ok": True, "msg": "የወጪ ጥያቄዎ ተልኳል!"}
+
+@app.websocket("/ws/{bet}")
+async def ws_ep(ws: WebSocket, bet: int):
+    if bet not in rooms: return await ws.close()
+    rm = rooms[bet]; await ws.accept(); rm.clients.add(ws); await ws.send_text(json.dumps(rm.state()))
+    try:
+        while True:
+            d = json.loads(await ws.receive_text()); act, uid = d.get("action"), int(d.get("user_id", 0))
+            if act == "GET_USER":
+                u = get_user(uid); await ws.send_text(json.dumps({"type": "USER_INFO", "balance": round(u[3]+u[4], 2) if u else 0.0}))
+            elif act == "SELECT_CARD" and rm.phase == "SELECTING":
+                cid = int(d.get("card_id", 0))
+                if 1 <= cid <= 700:
+                    if cid in rm.taken and rm.taken[cid]["user_id"] == uid:
+                        del rm.taken[cid]; nb = refund_play_balance(uid, rm.bet)
+                        await ws.send_text(json.dumps({"type": "CARD_REMOVED", "card_id": cid, "new_balance": nb})); await rm.broadcast(rm.state())
+                    elif cid not in rm.taken:
+                        if len([c for c, i in rm.taken.items() if i["user_id"] == uid]) >= 4:
+                            await ws.send_text(json.dumps({"type": "ERROR", "code": "MAX_4"})); continue
+                        u = get_user(uid)
+                        if not u or (u[3]+u[4]) < rm.bet:
+                            await ws.send_text(json.dumps({"type": "ERROR", "code": "NO_BAL"})); continue
+                        nb = deduct_play_balance(uid, rm.bet); rm.taken[cid] = {"user_id": uid, "name": u[1]}
+                        await ws.send_text(json.dumps({"type": "CARD_CONFIRMED", "card_id": cid, "grid": generate_card(cid), "new_balance": nb})); await rm.broadcast(rm.state())
+            elif act == "CLAIM_BINGO" and rm.phase == "PLAYING":
+                cid = int(d.get("card_id", 0)); h = rm.taken.get(cid)
+                if h and h["user_id"] == uid and not any(w["card_id"] == cid for w in rm.winners):
+                    cset = set(rm.called) | {0}
+                    if any(all(n in cset for n in pat) for pat in get_patterns(cid)):
+                        est = round((len(rm.taken)*rm.bet*0.8)/(len(rm.winners)+1), 2)
+                        rm.winners.append({"user_id": uid, "name": h["name"], "card_id": cid, "prize": est}); await rm.broadcast(rm.state())
+                    else: await ws.send_text(json.dumps({"type": "ERROR", "code": "NOT_BINGO"}))
+    except WebSocketDisconnect: rm.clients.discard(ws)
+      
