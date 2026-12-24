@@ -75,13 +75,17 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await q.message.reply_text(f"3️⃣ {amt:.2f} ETB ወደሚከተለው አካውንት ልከው ደረሰኙን (Screenshot/SMS) እዚህ ይላኩ፦\n\n{acc}")
     elif d.startswith("adm_dep_") and uid == ADMIN_ID:
         _, _, tid, amt = d.split("_"); add_main_balance(int(tid), float(amt))
+        run_q("UPDATE tx_history SET status='APPROVED' WHERE user_id=? AND tx_type='DEPOSIT' AND status='PENDING'", (int(tid),))
         msg = f"✅ Approved! +{amt} ETB ለ {tid} ተጨምሯል።"
         await (q.edit_message_caption(caption=msg) if q.message.caption else q.edit_message_text(text=msg))
         await context.bot.send_message(chat_id=int(tid), text=f"✅ ያስገቡት {amt} ETB ወደ Main Balance ገብቷል!")
     elif d.startswith("adm_rej_") and uid == ADMIN_ID:
+        tid = int(d.split("_")[2])
+        run_q("UPDATE tx_history SET status='REJECTED' WHERE user_id=? AND status='PENDING'", (tid,))
         await (q.edit_message_caption(caption="❌ Rejected!") if q.message.caption else q.edit_message_text(text="❌ Rejected!"))
     elif d.startswith("adm_wit_") and uid == ADMIN_ID:
         _, _, tid, amt = d.split("_"); add_win_balance(int(tid), -float(amt))
+        run_q("UPDATE tx_history SET status='PAID' WHERE user_id=? AND tx_type='WITHDRAW' AND status='PENDING'", (int(tid),))
         await q.edit_message_text(text=f"✅ Paid! {amt} ETB ከ {tid} ተቀንሷል።")
         await context.bot.send_message(chat_id=int(tid), text=f"✅ የጠየቁት {amt} ETB ተልኳል!")
 
@@ -96,7 +100,7 @@ async def message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["st"] = "WIT"; return await update.message.reply_text(f"💸 Withdraw (ያሸነፉት: {db[4]:.2f} ETB)\nመጠን፣ ባንክ/ቴሌብር እና አካውንት ቁጥር ይላኩ (ምሳሌ: 100 Telebirr 0911223344)")
     elif txt == "👥 Invite": context.user_data["st"] = None; me = (await context.bot.get_me()).username; return await update.message.reply_text("🔗 መጋበዣ ሊንክ (10 ETB ቦነስ):\nhttps://" + f"t.me/{me}?start={u.id}", reply_markup=menu_kb())
     elif txt == "📜 Rules": context.user_data["st"] = None; return await update.message.reply_text("📜 የ LELA BINGO የጨዋታ ህጎች፦\n\n1️⃣ በአንድ ዙር እስከ 4 ካርቴላ መያዝ ይቻላል (መልሰው በመንካት መሰረዝ ይቻላል)።\n2️⃣ አግድም፣ ቁልቁል፣ ሰያፍ ወይም 4ቱ ማዕዘኖች ሲዘጉ ሲስተሙ በራሱ BINGO ብሎ ይሸልማል።\n3️⃣ ብዙ አሸናፊዎች ከተገኙ ሽልማቱ በእኩል ይከፋፈላል።\n4️⃣ ለ 1 ቁጥር ብቻ ቀርቶት ለተሸነፈ ካርቴላ 30% ወደ Main Balance ይመለሳል።\n5️⃣ Deposit የተደረገ ገንዘብ መጫወቻ ብቻ ነው፤ ወጪ የሚሆነው ያሸነፉት ገንዘብ (50 ETB+) ብቻ ነው።", reply_markup=menu_kb())
-    elif txt == "🆘 Help / Support": context.user_data["st"] = None; return await update.message.reply_text("🆘 እገዛ ወይም ጥያቄ ካለዎት ከታች ያለውን በተን ነክተው ያናግሩን፦", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("💬 የደንበኞች አገልግሎት (Support)", url="https://" + f"t.me/{SUPPORT_USER}")]]))
+    elif txt == "🆘 Help / Support": context.user_data["st"] = None; return await update.message.reply_text(f"🆘 እገዛ ወይም ጥያቄ ካለዎት የደንበኞች አገልግሎትን ያናግሩ፦ @{SUPPORT_USER}", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(f"💬 Support (@{SUPPORT_USER})", url="https://" + f"t.me/{SUPPORT_USER}")]]))
     st = context.user_data.get("st")
     if st == "DEP_AMT":
         if not txt.replace(".", "", 1).isdigit() or float(txt) < 10: return await update.message.reply_text("❌ ቢያንስ 10 ETB በቁጥር ያስገቡ።")
@@ -114,7 +118,4 @@ async def message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         nums = [float(s) for s in txt.replace("ETB", "").split() if s.replace(".", "", 1).isdigit()]
         if not nums or nums[0] < 50.0 or nums[0] > db[4]: return await update.message.reply_text(f"❌ ትክክለኛ መጠን ያስገቡ (ከ 50 እስከ {db[4]:.2f} ETB)።")
         context.user_data["st"] = None
-        kb = [[InlineKeyboardButton("✅ Paid", callback_data=f"adm_wit_{u.id}_{nums[0]}"), InlineKeyboardButton("❌", callback_data=f"adm_rej_{u.id}")]]
-        await context.bot.send_message(chat_id=ADMIN_ID, text=f"📤 Withdraw: {nums[0]} ETB\n👤 {u.first_name} ({u.id})\n🏦 {txt}", reply_markup=InlineKeyboardMarkup(kb))
-        await update.message.reply_text("⏳ የWithdraw ጥያቄዎ ተልኳል።", reply_markup=menu_kb())
         
