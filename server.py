@@ -145,4 +145,20 @@ async def ws_ep(ws: WebSocket, bet: int):
             elif act == "SELECT_CARD" and rm.phase == "SELECTING":
                 cid = int(d.get("card_id", 0))
                 if 1 <= cid <= 700:
-                
+                    if cid in rm.taken and rm.taken[cid]["user_id"] == uid:
+                        del rm.taken[cid]; nb = refund_play_balance(uid, rm.bet); await ws.send_text(json.dumps({"type": "CARD_REMOVED", "card_id": cid, "new_balance": nb})); await rm.broadcast(rm.state())
+                    elif cid not in rm.taken:
+                        if len([c for c, i in rm.taken.items() if i["user_id"] == uid]) >= 4: await ws.send_text(json.dumps({"type": "ERROR", "code": "MAX_4"})); continue
+                        u = get_user(uid)
+                        if not u or (u[3]+u[4]) < rm.bet: await ws.send_text(json.dumps({"type": "ERROR", "code": "NO_BAL"})); continue
+                        nb = deduct_play_balance(uid, rm.bet); rm.taken[cid] = {"user_id": uid, "name": u[1]}; await ws.send_text(json.dumps({"type": "CARD_CONFIRMED", "card_id": cid, "grid": generate_card(cid), "new_balance": nb})); await rm.broadcast(rm.state())
+            elif act == "CLAIM_BINGO" and rm.phase == "PLAYING":
+                cid = int(d.get("card_id", 0)); h = rm.taken.get(cid)
+                if h and h["user_id"] == uid and not any(w["card_id"] == cid for w in rm.winners):
+                    cset = set(rm.called) | {0}
+                    if any(all(n in cset for n in pat) for pat in get_patterns(cid)):
+                        est = round((len(rm.taken)*rm.bet*0.8)/(len(rm.winners)+1), 2); rm.winners.append({"user_id": uid, "name": h["name"], "card_id": cid, "prize": est}); await rm.broadcast(rm.state())
+                    else: await ws.send_text(json.dumps({"type": "ERROR", "code": "NOT_BINGO"}))
+    except WebSocketDisconnect: rm.clients.discard(ws)
+        
+            
