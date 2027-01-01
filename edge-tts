@@ -1,0 +1,23 @@
+import asyncio, edge_tts, os
+
+os.makedirs("/storage/emulated/0/Download/bingo_voices", exist_ok=True)
+VOICE = "am-ET-MekdesNeural"
+ones = ["", "አንድ", "ሁለት", "ሶስት", "አራት", "አምስት", "ስድስት", "ሰባት", "ስምንት", "ዘጠኝ"]
+tens = ["", "አስር", "ሃያ", "ሰላሳ", "አርባ", "አምሳ", "ስልሳ", "ሰባ"]
+tens_p = ["", "አስራ", "ሃያ", "ሰላሳ", "አርባ", "አምሳ", "ስልሳ", "ሰባ"]
+letters = ["ቢ", "አይ", "ኤን", "ጂ", "ኦ"]
+
+def am_text(n):
+    d, r = divmod(n, 10)
+    w = ones[r] if d == 0 else (tens[d] if r == 0 else f"{tens_p[d]} {ones[r]}")
+    return f"{letters[(n - 1) // 15]} {w}"
+
+async def main():
+    for num in range(1, 76):
+        await edge_tts.Communicate(am_text(num), VOICE).save(f"/storage/emulated/0/Download/bingo_voices/{num}.mp3")
+        print(f"Done {num}")
+    for name, txt in {"start": "ጨዋታው ተጀምሯል፣ መልካም እድል!", "bingo": "ቢንጎ! አሸናፊ ተገኝቷል!", "no_win": "ይቅርታ ቢንጎ አልሞላም"}.items():
+        await edge_tts.Communicate(txt, VOICE).save(f"/storage/emulated/0/Download/bingo_voices/{name}.mp3")
+    print("ALL 78 FILES READY!")
+
+asyncio.run(main())
