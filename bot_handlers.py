@@ -41,7 +41,8 @@ def refund_play_balance(uid, amt):
 async def send_cards(update: Update, u, db):
     kb = [[InlineKeyboardButton(f"🎮 {b} ETB", web_app=WebAppInfo(url=f"{WEB_APP_URL}?uid={u.id}&bet={b}")) for b in [10, 20, 30]], [InlineKeyboardButton(f"🔥 {b} ETB", web_app=WebAppInfo(url=f"{WEB_APP_URL}?uid={u.id}&bet={b}")) for b in [50, 100]]]
     await update.message.reply_text(f"👋 እንኳን ወደ LELA BINGO መጡ {u.first_name}!\n💳 Main Balance: {db[3]:.2f} ETB\n🏆 Withdrawable: {db[4]:.2f} ETB\n🎁 ጁምዓ 10:00–2:00 (+50%) | እሁድ 10:00–2:00 (+100%)\n🎯 መጫወት የሚፈልጉትን መደብ ይምረጡ፦", reply_markup=InlineKeyboardMarkup(kb))
-  async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear(); u = update.effective_user; db = get_user(u.id)
     if not db:
         inv = int(context.args[0]) if (context.args and context.args[0].isdigit()) else None
@@ -120,16 +121,4 @@ async def message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif st == "DEP_PROOF":
         m, amt = context.user_data.get("dep_m", "Telebirr"), context.user_data.get("dep_a", 10); rate, btxt = get_bonus_rate()
         tot = round(amt * (1.0 + rate), 2); context.user_data["st"] = None
-        kb = [[InlineKeyboardButton(f"✅ Approve (+{int(tot)} ETB)", callback_data=f"adm_dep_{u.id}_{tot}"), InlineKeyboardButton("❌ Reject", callback_data=f"adm_rej_{u.id}")]]
-        msg = f"📥 Deposit | {u.first_name} ({u.id})\n🏦 {m} | 💵 {amt} ETB ({btxt or 'No Bonus'} -> Total: {tot} ETB)"
-        if update.message.photo: await context.bot.send_photo(chat_id=ADMIN_ID, photo=update.message.photo[-1].file_id, caption=msg, reply_markup=InlineKeyboardMarkup(kb))
-        else: await context.bot.send_message(chat_id=ADMIN_ID, text=f"{msg}\n📄 {txt}", reply_markup=InlineKeyboardMarkup(kb))
-        await update.message.reply_text("⏳ ደረሰኝዎ ለአድሚን ተልኳል።", reply_markup=menu_kb())
-    elif st == "WIT":
-        nums = [float(s) for s in txt.replace("ETB", "").split() if s.replace(".", "", 1).isdigit()]
-        if not nums or nums[0] < 50.0 or nums[0] > db[4]: return await update.message.reply_text(f"❌ ትክክለኛ መጠን ያስገቡ (ከ 50 እስከ {db[4]:.2f} ETB)።")
-        context.user_data["st"] = None
-        kb = [[InlineKeyboardButton("✅ Paid", callback_data=f"adm_wit_{u.id}_{nums[0]}"), InlineKeyboardButton("❌", callback_data=f"adm_rej_{u.id}")]]
-        await context.bot.send_message(chat_id=ADMIN_ID, text=f"📤 Withdraw: {nums[0]} ETB\n👤 {u.first_name} ({u.id})\n🏦 {txt}", reply_markup=InlineKeyboardMarkup(kb))
-        await update.message.reply_text("⏳ የWithdraw ጥያቄዎ ተልኳል።", reply_markup=menu_kb())
         
