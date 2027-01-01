@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="am">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>LELA BINGO</title>
+  <script>const s=document.createElement("script");s.src="https://"+"telegram.org"+"/js/telegram-web-app.js";document.head.appendChild(s);</script>
+  <style>
+    :root{--bg:#0b132b;--card:#162032;--tile:#28364d;--marked:#10b981;--gold:#fbbf24;--red:#ef4444}
+    *{box-sizing:border-box;font-family:system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+    body{margin:0;background:var(--bg);color:#fff;display:flex;flex-direction:column;align-items:center;padding:8px 8px 75px}
+    .bar{width:100%;max-width:440px;display:flex;gap:5px;justify-content:center;margin-bottom:8px}
+    .l-btn,.s-btn{background:var(--card);color:#cbd5e1;border:1px solid #334155;padding:6px 10px;border-radius:8px;font-size:.78rem;font-weight:800;cursor:pointer}
+    .s-btn{flex:1;padding:7px 2px;color:#fff}
+    .l-btn.active{background:var(--gold);color:#000;border-color:var(--gold)}
+    .s-btn.active{background:var(--marked);color:#000;border-color:var(--marked)}
+    .top-meta{width:100%;max-width:440px;display:flex;justify-content:space-between;align-items:center;font-size:.72rem;color:#94a3b8;margin-bottom:6px;padding:0 4px}
+    .live-pill{background:#064e3b;color:#34d399;border:1px solid #059669;padding:2px 8px;border-radius:12px;font-weight:800}
+    .hdr{width:100%;max-width:440px;display:flex;justify-content:space-between;align-items:center;background:var(--card);padding:8px 10px;border-radius:10px;margin-bottom:8px;border:1px solid #334155;font-size:.82rem}
+    .i-btn{background:#334155;color:#fff;border:none;border-radius:6px;padding:4px 8px;font-size:.82rem;cursor:pointer;font-weight:800}
+    .i-btn.on{background:var(--marked);color:#000}
+    .l-bar{width:100%;max-width:440px;background:#162032;padding:10px;border-radius:12px;margin-bottom:8px;border:1px solid #334155}
+    .b-row{display:flex;align-items:center;gap:8px}
+    .p-pill{background:#0f172a;border:1px solid var(--gold);padding:5px 8px;border-radius:8px;text-align:center}
+    .p-pill small{display:block;font-size:.62rem;color:#94a3b8}
+    .p-pill b{color:var(--gold);font-size:.88rem}
+    .b-ball{min-width:50px;height:50px;border-radius:50%;background:radial-gradient(circle at 30% 30%,#fff,#cbd5e1);color:#0b132b;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:900;border:3px solid var(--gold)}
+    .b-ball small{font-size:.62rem;color:#059669;line-height:1}
+    .b-ball span{font-size:1.15rem;line-height:1.1}
+    .h-balls{display:flex;gap:4px;overflow-x:auto;flex:1;padding:2px 0}
+    .h-ball{min-width:30px;height:30px;border-radius:50%;background:#0f172a;border:1px solid #475569;display:flex;align-items:center;justify-content:center;font-size:.68rem;font-weight:800;color:#fbbf24}
+    .c-row{display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding-top:8px;border-top:1px solid #334155;font-size:.78rem}
+    .b75-grid{display:grid;grid-template-columns:repeat(15,1fr);gap:2px;margin-top:8px;background:#0f172a;padding:6px;border-radius:8px}
+    .b75-c{font-size:.6rem;padding:3px 0;text-align:center;border-radius:3px;background:#1e293b;color:#64748b;font-weight:700}
+    .b75-c.hit{background:var(--marked);color:#000;font-weight:900}
+    .s-ban{width:100%;max-width:440px;background:#162032;padding:10px;border-radius:12px;text-align:center;margin-bottom:10px;border:1px solid #334155}
+    .tmr{font-size:1.6rem;font-weight:900;color:var(--gold);margin:2px 0}
+    .wait-box{width:100%;max-width:440px;background:#162032;border:1px solid #334155;border-radius:14px;padding:40px 16px;text-align:center;margin-top:10px}
+    .w-box{width:100%;max-width:440px;background:linear-gradient(135deg,#065f46,#047857);border:2px solid var(--gold);padding:12px;border-radius:14px;text-align:center;margin-bottom:10px}
+    .c-grid{width:100%;max-width:440px;display:grid;grid-template-columns:repeat(7,1fr);gap:5px;max-height:360px;overflow-y:auto;background:var(--card);padding:10px;border-radius:12px}
+    .c-btn{background:var(--tile);color:#fff;border:none;padding:10px 0;border-radius:6px;font-weight:700;cursor:pointer}
+    .c-btn.taken{background:var(--red);opacity:.45;cursor:not-allowed}
+    .c-btn.mine{background:var(--marked);color:#000}
+    .b-wrap{width:100%;max-width:440px;display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+    .s-card{background:var(--card);padding:6px;border-radius:10px;border:1px solid rgba(251,191,36,.4);text-align:center}
+    .b-cols{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;font-weight:900;color:var(--gold);font-size:.75rem;margin-top:3px}
+    .m-brd{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;margin-top:3px}
+    .cell{aspect-ratio:1;background:var(--tile);border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:.78rem;font-weight:800;cursor:pointer}
+    .cell.marked{background:var(--marked);color:#000}
+    .b-btn{margin-top:6px;width:100%;background:var(--gold);color:#000;border:none;padding:6px;font-size:.85rem;font-weight:900;border-radius:6px;cursor:pointer}
+    .rk-hero{background:linear-gradient(135deg,#291d0e,#162032);border:1px solid #78552b;border-radius:14px;padding:14px;text-align:center;margin-bottom:12px}
+    .rk-pills{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-top:10px}
+    .rk-pill{background:#0f172a;border:1px solid #334155;border-radius:8px;padding:6px 2px;font-size:.75rem}
+    .podium{display:flex;align-items:flex-end;justify-content:center;gap:8px;margin:14px 0}
+    .pod{flex:1;background:#162032;border-radius:12px 12px 4px 4px;padding:10px 4px;text-align:center;border:1px solid #334155}
+    .pod.p1{border-color:var(--gold);padding-top:18px;background:linear-gradient(180deg,#291d0e,#162032)}
+    .rk-row{background:#162032;border:1px solid #2d3e58;border-radius:10px;padding:10px 12px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;font-size:.85rem}
+    .rk-row.me{background:#064e3b;border-color:#10b981}
+    .w-crd{width:100%;max-width:440px;background:#162032;border:1px solid #2d3e58;border-radius:14px;padding:14px;margin-bottom:12px}
+    .w-crd.g{background:linear-gradient(135deg,#291d0e,#1c1610);border-color:#78552b}
+    .w-val{font-size:1.7rem;font-weight:900;margin:4px 0 10px}
+    .w-btn{border:none;padding:8px 14px;border-radius:8px;font-weight:800;cursor:pointer;font-size:.85rem}
+    .m-bg{position:fixed;inset:0;background:rgba(0,0,0,.8);display:flex;align-items:center;justify-content:center;z-index:99;padding:14px}
+    .m-box{width:100%;max-width:380px;background:#1e293b;border:1px solid var(--gold);border-radius:14px;padding:16px}
+    .inp{width:100%;padding:10px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;margin:6px 0 10px;font-size:.95rem}
+    .nav{position:fixed;bottom:0;left:0;right:0;background:#0f172a;border-top:1px solid #334155;display:flex;justify-content:space-around;padding:7px 0;z-index:50}
+    .n-btn{background:none;border:none;color:#94a3b8;font-size:.75rem;font-weight:800;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}
+    .n-btn.active{color:var(--gold)}
+    .tx{background:#162032;border:1px solid #2d3e58;border-radius:10px;padding:10px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;font-size:.82rem}
+    .hidden{display:none!important}
+  </style>
+</head>
+<body>
+  <div id="gTab" style="width:100%;display:flex;flex-direction:column;align-items:center">
+    <div class="top-meta"><span>GAME ROUND #<b id="rndId">100000</b></span><span class="live-pill">● LIVE • <b id="topPl">0</b> PLAYERS</span></div>
+    <div class="bar"><button class="l-btn active" onclick="setL('am',this)">አማርኛ</button><button class="l-btn" onclick="setL('ti',this)">ትግርኛ</button><button class="l-btn" onclick="setL('om',this)">Oromoo</button><button class="l-btn" onclick="setL('en',this)">English</button></div>
+    <div class="bar"><button class="s-btn" onclick="swB(10)">10 ETB</button><button class="s-btn" onclick="swB(20)">20 ETB</button><button class="s-btn" onclick="swB(30)">30 ETB</button><button class="s-btn" onclick="swB(50)">50 ETB</button><button class="s-btn" onclick="swB(100)">100 ETB</button></div>
+    <div class="hdr"><span>👤 <b id="uName">Player</b></span><span>🏆 <b id="pPool" style="color:var(--gold)">0 ETB</b></span><span onclick="swT('wallet')" style="cursor:pointer">💰 <b id="uBal" style="color:#34d399">0 ETB</b> ➕</span><button class="i-btn on" id="sndBtn" onclick="tgSnd()">🔊</button></div>
+    <div id="wBan" class="w-box hidden"></div>
+    <div id="sBan" class="s-ban"><div id="pTit">⏳ ካርቴላ ይምረጡ (10 ETB | ለመሰረዝ ድጋሚ ይንኩ)</div><div class="tmr" id="tmr">30s</div><div style="font-size:.82rem;color:#94a3b8"><span data-t="p">ተጫዋቾች</span>: <b id="pCnt">0</b>/700 | <span data-t="m">የያዙት</span>: <b id="mCnt" style="color:var(--gold)">0</b>/4</div></div>
+    <div id="lBar" class="l-bar hidden">
+      <div class="b-row"><div class="p-pill"><small>የደራሽ መጠን</small><b id="lPrz">0 ETB</b></div><div class="b-ball"><small id="lLet">-</small><span id="lNum">--</span></div><div class="h-balls" id="hBls"></div><div style="font-size:.75rem;color:#94a3b8"><b id="cCnt">0</b>/75</div></div>
+      <div class="c-row"><span onclick="tg75()" style="cursor:pointer;color:var(--gold);font-weight:800">🔢 ቁጥሮችን ይከታተሉ ▾</span><button class="i-btn on" id="autBtn" onclick="tgAut()">⚡ AUTO</button></div>
+      <div id="b75Box" class="b75-grid hidden"></div>
+    </div>
+    <div id="sSec" style="width:100%;max-width:440px"><div class="c-grid" id="cGrid"></div></div>
+    <div id="waitBox" class="wait-box hidden"><div style="font-size:2rem;margin-bottom:8px">🕒</div><div style="font-weight:900;font-size:1.05rem;margin-bottom:4px">ጨዋታው በመካሄድ ላይ ነው...</div><div style="font-size:.82rem;color:#94a3b8">እባክዎን ቀጣዩ ዙር እስኪጀምር ይጠብቁ!</div></div>
+    <div id="pSec" class="b-wrap hidden"></div>
+  </div>
+  <div id="rTab" class="hidden" style="width:100%;max-width:440px">
+    <h3 style="text-align:center;margin:6px 0 2px">ምርጥ ተጫዋቾች</h3>
+    <div style="text-align:center;font-size:.72rem;color:#94a3b8;margin-bottom:10px">WEEKLY RANKING • ENDS SUNDAY</div>
+    <div class="rk-hero"><div style="font-size:.75rem;color:#fbbf24">🏆 ሳምንታዊ ሽልማቶች</div><div style="font-size:1.8rem;font-weight:900;color:var(--gold)">9,500 <small style="font-size:.9rem">ETB</small></div><div class="rk-pills"><div class="rk-pill"><b>3,000</b><br><small>🥇 1ST</small></div><div class="rk-pill"><b>2,000</b><br><small>🥈 2ND</small></div><div class="rk-pill"><b>1,000</b><br><small>🥉 3RD</small></div><div class="rk-pill"><b>500</b><br><small>🏅 4-10</small></div></div></div>
+    <div id="podBox" class="podium"></div><div id="myRankRow" class="rk-row me"></div><div id="rkList"></div>
+  </div>
+  <div id="pTab" class="hidden" style="width:100%;max-width:440px">
+    <h3 style="text-align:center;margin:6px 0 12px">👤 ፕሮፋይል</h3>
+    <div class="w-crd"><div style="font-size:.85rem;color:#94a3b8">ስም: <b id="prName" style="color:#fff">-</b></div><div style="font-size:.85rem;color:#94a3b8;margin-top:6px">ስልክ: <b id="prPhone" style="color:#fff">-</b></div><div style="font-size:.85rem;color:#94a3b8;margin-top:6px">የተጋበዙ ጓደኞች: <b id="prRef" style="color:var(--gold)">0</b></div></div>
+    <div class="w-crd g"><div style="font-weight:800;color:var(--gold);margin-bottom:4px">🎁 ልዩ የቦነስ ሰዓታት</div><div style="font-size:.82rem">• <b>ጁምዓ</b> ከ10:00 እስከ 2:00 ሰዓት: <b>+50% ቦነስ</b><br>• <b>እሁድ</b> ከ10:00 እስከ 2:00 ሰዓት: <b>+100% ቦነስ</b></div></div>
+  </div>
+  <div id="wTab" class="hidden" style="width:100%;max-width:440px">
+    <h3 style="text-align:center;margin:6px 0 12px">💳 ቦርሳ (Wallet)</h3>
+    <div id="bAlert" class="w-box hidden" style="font-size:.85rem;font-weight:800"></div>
+    <div class="w-crd"><div style="font-size:.8rem;color:#94a3b8">መጫወቻ ሂሳብ (Main Balance)</div><div class="w-val" id="wMB">0.00 <small style="font-size:.9rem;color:#38bdf8">ETB</small></div><button class="w-btn" style="background:#0ea5e9;color:#fff" onclick="opM('dMod')">ገቢ ለማድረግ (Deposit)</button></div>
+    <div class="w-crd g"><div style="font-size:.8rem;color:#fbbf24">ዋና ሂሳብ (Withdrawable)</div><div class="w-val" id="wWB">0.00 <small style="font-size:.9rem;color:#fbbf24">ETB</small></div><button class="w-btn" style="background:#d97706;color:#fff" onclick="opM('wMod')">ወጪ ለማድረግ (Withdraw)</button></div>
+    <div style="font-weight:800;margin:12px 0 8px;font-size:.9rem">የዝውውር ታሪክ</div><div id="txL"></div>
+  </div>
+    <div id="dMod" class="m-bg hidden"><div class="m-box"><h4 style="margin:0 0 8px;color:var(--gold)">➕ ገቢ ማድረጊያ (Deposit)</h4><div style="font-size:.78rem;background:#0f172a;padding:8px;border-radius:8px;margin-bottom:8px">📱 Telebirr: <b>0933219291</b> (Murad)<br>🏦 CBE: <b>1000445170268</b> (Murad Abaynew)<br><span style="color:#34d399">🎁 ጁምዓ 10:00–2:00 (+50%) | እሁድ 10:00–2:00 (+100%)</span></div><select id="dM" class="inp"><option value="Telebirr">Telebirr</option><option value="CBE">CBE (ንግድ ባንክ)</option></select><input id="dA" type="number" class="inp" placeholder="የብር መጠን (ቢያንስ 10 ETB)" /><input id="dR" type="text" class="inp" placeholder="የደረሰኝ ቁጥር / SMS ጽሑፍ ያስገቡ" /><div style="display:flex;gap:8px"><button class="w-btn" style="flex:1;background:#10b981;color:#000" onclick="subD()">ላክ (Submit)</button><button class="w-btn" style="background:#475569;color:#fff" onclick="clM()">ዝጋ</button></div></div></div>
+  <div id="wMod" class="m-bg hidden"><div class="m-box"><h4 style="margin:0 0 8px;color:var(--gold)">💸 ወጪ ማድረጊያ (Withdraw)</h4><select id="wM" class="inp"><option value="Telebirr">Telebirr</option><option value="CBE">CBE (ንግድ ባንክ)</option></select><input id="wA" type="number" class="inp" placeholder="መጠን (ቢያንስ 50 ETB)" /><input id="wC" type="text" class="inp" placeholder="ስልክ ወይም የባንክ አካውንት ቁጥር" /><div style="display:flex;gap:8px"><button class="w-btn" style="flex:1;background:#f59e0b;color:#000" onclick="subW()">ወጪ ጠይቅ</button><button class="w-btn" style="background:#475569;color:#fff" onclick="clM()">ዝጋ</button></div></div></div>
+  <div class="nav"><button class="n-btn active" id="nG" onclick="swT('game')"><span>🏠</span><span>መነሻ</span></button><button class="n-btn" id="nR" onclick="swT('rank')"><span>📈</span><span>ደረጃ</span></button><button class="n-btn" id="nP" onclick="swT('prof')"><span>👤</span><span>ፕሮፋይል</span></button><button class="n-btn" id="nW" onclick="swT('wallet')"><span>💳</span><span>ቦርሳ</span></button></div>
+  <script>
+    const TM={am:{p:"ተጫዋቾች",m:"የያዙት",s:b=>`⏳ ካርቴላ ይምረጡ (${b} ETB | ለመሰረዝ ድጋሚ ይንኩ)`,l:"ካርቴላ #",e4:"ከ4 በላይ አይቻልም!",eb:"በቂ ሂሳብ የለዎትም!",eg:"ገና ቢንጎ አልሆነም!"},ti:{p:"ተጻወትቲ",m:"ዝሓዝካዮ",s:b=>`⏳ ካርቴላ ምረጽ (${b} ETB | ንምስራዝ ድገም)`,l:"ካርቴላ #",e4:"ልዕሊ 4 ኣይከኣልን!",eb:"እኹል ሕሳብ የብልካን!",eg:"ገና ቢንጎ ኣይኮነን!"},om:{p:"Taphattoota",m:"Kan Qabatte",s:b=>`⏳ Kaarteelaa Filadhu (${b} ETB | Haquuf irra deebi'i)`,l:"Kaarteelaa #",e4:"4 ol hin danda'amu!",eb:"Herrega gahaa hin qabdu!",eg:"BINGO hin taane!"},en:{p:"Players",m:"Selected",s:b=>`⏳ Pick Cards (${b} ETB | Tap again to remove)`,l:"Card #",e4:"Max 4 cards!",eb:"Low balance!",eg:"Not BINGO yet!"}};
+    let L="am",S=true,A=true,lS=null,wS=false,stS=false,aC=null,ws=null;
+    const qp=new URLSearchParams(location.search),uid=()=>parseInt(qp.get("uid"))||(window.Telegram?.WebApp?.initDataUnsafe?.user?.id)||0;
+    let bet=[10,20,30,50,100].includes(parseInt(qp.get("bet")))?parseInt(qp.get("bet")):10,bal=0,my={};
+    const b75=document.getElementById("b75Box");for(let i=1;i<=75;i++){const d=document.createElement("div");d.className="b75-c";d.id="b75-"+i;d.textContent=i;b75.appendChild(d)}
+    function tg75(){b75.classList.toggle("hidden")}
+    function uA(){if(!aC&&(window.AudioContext||window.webkitAudioContext))aC=new(window.AudioContext||window.webkitAudioContext)();if(aC&&aC.state==="suspended")aC.resume()}
+    document.addEventListener("touchstart",uA,{once:true});document.addEventListener("click",uA,{once:true});
+    function pT(f=660,d=.14){if(!S)return;try{uA();const o=aC.createOscillator(),g=aC.createGain();o.frequency.value=f;g.gain.setValueAtTime(.18,aC.currentTime);g.gain.exponentialRampToValueAtTime(.001,aC.currentTime+d);o.connect(g);g.connect(aC.destination);o.start();o.stop(aC.currentTime+d)}catch(e){}}
+    async function playV(nm){if(!S)return false;try{uA();const r=await fetch(`/bingo_voices/${nm}.mp3`);if(r.ok){const b=await aC.decodeAudioData(await r.arrayBuffer()),s=aC.createBufferSource();s.buffer=b;s.connect(aC.destination);s.start(0);return true}}catch(e){}return false}
+    async function spk(lt,n,w=false){if(!S)return;const ok=await playV(w?"bingo":String(n));if(!ok)pT(660,.12)}
+    function tgSnd(){S=!S;const b=document.getElementById("sndBtn");b.textContent=S?"🔊":"🔇";b.classList.toggle("on",S);if(S){uA();playV("start")}}
+    function tgAut(){A=!A;const b=document.getElementById("autBtn");b.textContent=A?"⚡ AUTO":"✋ MANUAL";b.classList.toggle("on",A)}
+    function swT(t){["gTab","rTab","pTab","wTab"].forEach((id,i)=>document.getElementById(id).classList.toggle("hidden",["game","rank","prof","wallet"][i]!==t));["nG","nR","nP","nW"].forEach((id,i)=>document.getElementById(id).classList.toggle("active",["game","rank","prof","wallet"][i]===t));if(t==="rank")ldR();if(t==="wallet"||t==="prof")ldW()}
+    function opM(id){document.getElementById(id).classList.remove("hidden")}
+    function clM(){document.querySelectorAll(".m-bg").forEach(m=>m.classList.add("hidden"))}
+    async function ldR(){const d=await(await fetch(`/api/leaderboard/${uid()}`)).json(),t=d.top;const p=i=>t[i]?`<b>${t[i].name}</b><br><small style="color:#94a3b8">${t[i].games} Games</small><br><b style="color:var(--gold)">${t[i].prize} ETB</b>`:"-";document.getElementById("podBox").innerHTML=`<div class="pod">🥈 2ND<br>${p(1)}</div><div class="pod p1">🥇 1ST<br>${p(0)}</div><div class="pod">🥉 3RD<br>${p(2)}</div>`;document.getElementById("myRankRow").innerHTML=`<div>👤 <b>${d.me.name}</b> • Your Standing</div><div><b>${d.me.games}</b> <small>GAMES</small></div>`;document.getElementById("rkList").innerHTML=t.slice(3).map(r=>`<div class="rk-row"><div><b>#${r.rank}</b> ${r.name}</div><div><b>${r.games}</b> <small style="color:#94a3b8">GAMES</small> • <b style="color:var(--gold)">${r.prize} ETB</b></div></div>`).join("")}
+    async function ldW(){const d=await(await fetch(`/api/wallet/${uid()}`)).json();document.getElementById("wMB").innerHTML=`${d.main_balance.toFixed(2)} <small style="font-size:.9rem;color:#38bdf8">ETB</small>`;document.getElementById("wWB").innerHTML=`${d.win_balance.toFixed(2)} <small style="font-size:.9rem;color:#fbbf24">ETB</small>`;document.getElementById("prName").textContent=d.name;document.getElementById("prPhone").textContent=d.phone||"-";document.getElementById("prRef").textContent=d.referrals;const ba=document.getElementById("bAlert");if(d.bonus_rate>0){ba.classList.remove("hidden");ba.textContent=`${d.bonus_label} አሁን ክፍት ነው! (+${d.bonus_rate}% Bonus)`}else ba.classList.add("hidden");bal=d.main_balance+d.win_balance;sync();document.getElementById("txL").innerHTML=d.history.length?d.history.map(t=>`<div class="tx"><div><b>${t.type}</b><br><small style="color:#94a3b8">${t.date} • ${t.method}</small></div><div style="text-align:right"><b style="color:#10b981">${t.amount} ETB</b><br><small style="color:#fbbf24">${t.status}</small></div></div>`).join(""):"ምንም ዝውውር የለም"}
+    async function subD(){const d=await(await fetch("/api/deposit",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({user_id:uid(),method:document.getElementById("dM").value,amount:document.getElementById("dA").value,ref:document.getElementById("dR").value})})).json();alert(d.msg);if(d.ok){clM();ldW()}}
+    async function subW(){const d=await(await fetch("/api/withdraw",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({user_id:uid(),method:document.getElementById("wM").value,amount:document.getElementById("wA").value,account:document.getElementById("wC").value})})).json();alert(d.msg);if(d.ok){clM();ldW()}}
+    function sync(){if(window.Telegram?.WebApp){Telegram.WebApp.ready();Telegram.WebApp.expand()}document.getElementById("uBal").textContent=bal.toFixed(2)+" ETB";const u=window.Telegram?.WebApp?.initDataUnsafe?.user;if(u?.first_name)document.getElementById("uName").textContent=u.first_name}
+    function setL(l,b){L=l;document.querySelectorAll(".l-btn").forEach(x=>x.classList.remove("active"));b.classList.add("active");document.querySelectorAll("[data-t]").forEach(e=>e.textContent=TM[l][e.getAttribute("data-t")]);document.getElementById("pTit").textContent=TM[L].s(bet);rnd()}
+    function swB(b){if(b===bet)return;bet=b;my={};lS=null;wS=false;stS=false;document.getElementById("mCnt").textContent="0";document.getElementById("pTit").textContent=TM[L].s(bet);rnd();conn()}
+        const cg=document.getElementById("cGrid");for(let i=1;i<=700;i++){const b=document.createElement("button");b.className="c-btn";b.id="c-"+i;b.textContent=i;b.onclick=()=>{uA();if(ws&&ws.readyState===1)ws.send(JSON.stringify({action:"SELECT_CARD",user_id:uid(),card_id:i}))};cg.appendChild(b)}
+    function conn(){if(ws){ws.onclose=null;ws.close()}document.querySelectorAll(".s-btn").forEach(b=>b.classList.toggle("active",parseInt(b.textContent)===bet));ws=new WebSocket(`${location.protocol==="https:"?"wss:":"ws:"}//${location.host}/ws/${bet}`);ws.onopen=()=>{sync();setTimeout(()=>{sync();ws.send(JSON.stringify({action:"GET_USER",user_id:uid()}))},400)};ws.onclose=()=>setTimeout(conn,3000);ws.onmessage=e=>{const d=JSON.parse(e.data),T=TM[L];if(d.type==="USER_INFO"){bal=d.balance;sync()}if(d.type==="ERROR"){if(d.code==="NOT_BINGO")playV("no_win");alert(d.code==="MAX_4"?T.e4:(d.code==="NO_BAL"?T.eb:T.eg))}if(d.type==="CARD_CONFIRMED"){const m=Array.from({length:5},()=>Array(5).fill(false));m[2][2]=true;my[d.card_id]={grid:d.grid,marked:m};bal=d.new_balance;sync();pT(750,.1);document.getElementById("mCnt").textContent=Object.keys(my).length;rnd()}if(d.type==="CARD_REMOVED"){delete my[d.card_id];bal=d.new_balance;sync();pT(420,.1);document.getElementById("mCnt").textContent=Object.keys(my).length;rnd()}if(d.type==="STATE"){document.getElementById("rndId").textContent=d.round_id;document.getElementById("topPl").textContent=d.players_count;document.getElementById("pCnt").textContent=d.players_count;document.getElementById("pPool").textContent=d.prize_pool+" ETB";document.getElementById("lPrz").textContent=d.prize_pool+" ETB";const wb=document.getElementById("wBan"),wt=document.getElementById("waitBox");if(d.phase==="SELECTING"){lS=null;wS=false;stS=false;wb.classList.add("hidden");wt.classList.add("hidden");document.getElementById("sBan").classList.remove("hidden");document.getElementById("sSec").classList.remove("hidden");document.getElementById("lBar").classList.add("hidden");document.getElementById("pSec").classList.add("hidden");document.getElementById("pTit").textContent=T.s(bet);document.getElementById("tmr").textContent=d.timer+"s";for(let i=1;i<=75;i++)document.getElementById("b75-"+i).classList.remove("hit");if(d.cards_count===0&&Object.keys(my).length>0){my={};document.getElementById("mCnt").textContent="0";rnd()}for(let i=1;i<=700;i++)document.getElementById("c-"+i).className="c-btn"+(my[i]?" mine":(d.taken_cards.includes(i)?" taken":""))}else if(d.phase==="PLAYING"){if(!stS){stS=true;playV("start")}document.getElementById("sBan").classList.add("hidden");document.getElementById("sSec").classList.add("hidden");document.getElementById("lBar").classList.remove("hidden");if(Object.keys(my).length>0){wt.classList.add("hidden");document.getElementById("pSec").classList.remove("hidden")}else{document.getElementById("pSec").classList.add("hidden");wt.classList.remove("hidden")}const cl=d.called_numbers;document.getElementById("cCnt").textContent=cl.length;cl.forEach(n=>document.getElementById("b75-"+n).classList.add("hit"));if(cl.length>0){const ls=cl[cl.length-1],lt=["B","I","N","G","O"][Math.floor((ls-1)/15)];document.getElementById("lLet").textContent=lt;document.getElementById("lNum").textContent=ls;if(ls!==lS){lS=ls;spk(lt,ls,false)}document.getElementById("hBls").innerHTML=cl.slice(-7).reverse().map(n=>`<div class="h-ball">${["B","I","N","G","O"][Math.floor((n-1)/15)]}${n}</div>`).join("");if(A){let u=false;Object.values(my).forEach(o=>{for(let r=0;r<5;r++)for(let c=0;c<5;c++)if(cl.includes(o.grid[r][c])&&!o.marked[r][c]){o.marked[r][c]=true;u=true}});if(u)rnd()}}}if(d.winners&&d.winners.length>0){wb.classList.remove("hidden");wb.innerHTML=`<div style="font-size:1.1rem;font-weight:900;color:#fbbf24;margin-bottom:4px">🏆 BINGO! አሸናፊዎች (${d.winners.length})</div>`+d.winners.map(w=>`<div>👤 <b>${w.name}</b> | 🎟 <b>#${w.card_id}</b> | 💰 <b>${w.prize} ETB</b></div>`).join("");if(!wS){wS=true;spk("",0,true)}my={};document.getElementById("mCnt").textContent="0";setTimeout(()=>ws.send(JSON.stringify({action:"GET_USER",user_id:uid()})),2500)}}}}
+    function rnd(){const ct=document.getElementById("pSec");ct.innerHTML="";const T=TM[L];Object.entries(my).forEach(([cid,o])=>{const w=document.createElement("div");w.className="s-card";w.innerHTML=`<div style="font-weight:800;font-size:.8rem">${T.l}${cid} (${bet} ETB)</div><div class="b-cols"><div>B</div><div>I</div><div>N</div><div>G</div><div>O</div></div>`;const b=document.createElement("div");b.className="m-brd";for(let r=0;r<5;r++)for(let c=0;c<5;c++){const v=o.grid[r][c],cl=document.createElement("div");cl.className="cell"+(o.marked[r][c]?" marked":"");cl.textContent=v===0?"★":v;if(v!==0)cl.onclick=()=>{o.marked[r][c]=!o.marked[r][c];cl.classList.toggle("marked")};b.appendChild(cl)}w.appendChild(b);const bb=document.createElement("button");bb.className="b-btn";bb.textContent="🎉 BINGO!";bb.onclick=()=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify({action:"CLAIM_BINGO",user_id:uid(),card_id:parseInt(cid)}))};w.appendChild(bb);ct.appendChild(w)})}
+    window.addEventListener("load",()=>{sync();conn()});
+  </script>
+</body>
+</html>
