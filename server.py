@@ -22,8 +22,7 @@ def generate_card(cid: int):
 def get_patterns(cid: int):
     g = generate_card(cid)
     return [[g[i][c] for c in range(5)] for i in range(5)] + [[g[r][i] for r in range(5)] for i in range(5)] + [[g[i][i] for i in range(5)], [g[i][4-i] for i in range(5)], [g[0][0], g[0][4], g[4][0], g[4][4]]]
-
-class BingoRoom:
+    class BingoRoom:
     def __init__(self, bet: int):
         self.bet, self.phase, self.timer, self.round_id, self.taken, self.called, self.pool, self.winners, self.clients = float(bet), "SELECTING", 30, random.randint(100000, 999999), {}, [], [], [], set()
 
@@ -91,13 +90,12 @@ async def lifespan(app: FastAPI):
     for r in rooms.values(): asyncio.create_task(r.game_loop())
     asyncio.create_task(bonus_announcer())
     await tg_app.initialize(); await tg_app.start()
-    await tg_app.updater.start_polling(allowed_updates=["message", "callback_query"])
+    await tg_app.updater.start_polling(allowed_updates=["message", "callback_query"], drop_pending_updates=True)
     yield
     await tg_app.updater.stop(); await tg_app.stop(); await tg_app.shutdown()
 
 app = FastAPI(lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
-
 @app.get("/ping")
 async def ping(): return {"status": "alive"}
 @app.get("/")
@@ -106,8 +104,7 @@ async def serve_index(): return FileResponse("index.html")
 async def serve_sound(fname: str):
     p = os.path.join("bingo_voices", fname)
     return FileResponse(p) if os.path.exists(p) else {"error": "not found"}
-
-@app.get("/api/leaderboard/{uid}")
+    @app.get("/api/leaderboard/{uid}")
 async def api_lb(uid: int):
     rows = run_q("SELECT user_id, first_name, COALESCE(weekly_games,0) as wg FROM users ORDER BY wg DESC LIMIT 10", (), fetchall=True) or []
     u = get_user(uid); prizes = [3000, 2000, 1000] + [500]*7
@@ -165,4 +162,4 @@ async def ws_ep(ws: WebSocket, bet: int):
                         est = round((len(rm.taken)*rm.bet*0.8)/(len(rm.winners)+1), 2); rm.winners.append({"user_id": uid, "name": h["name"], "card_id": cid, "prize": est}); await rm.broadcast(rm.state())
                     else: await ws.send_text(json.dumps({"type": "ERROR", "code": "NOT_BINGO"}))
     except WebSocketDisconnect: rm.clients.discard(ws)
-    
+        
