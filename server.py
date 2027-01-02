@@ -22,7 +22,7 @@ def generate_card(cid: int):
 def get_patterns(cid: int):
     g = generate_card(cid)
     return [[g[i][c] for c in range(5)] for i in range(5)] + [[g[r][i] for r in range(5)] for i in range(5)] + [[g[i][i] for i in range(5)], [g[i][4-i] for i in range(5)], [g[0][0], g[0][4], g[4][0], g[4][4]]]
-  class BingoRoom:
+class BingoRoom:
     def __init__(self, bet: int):
         self.bet, self.phase, self.timer, self.round_id, self.taken, self.called, self.pool, self.winners, self.clients = float(bet), "SELECTING", 30, random.randint(100000, 999999), {}, [], [], [], set()
 
